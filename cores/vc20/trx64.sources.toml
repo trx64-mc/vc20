@@ -1,0 +1,542 @@
+schema = 1
+
+[[source]]
+id = "cpus/cpu-t65"
+release = "kit-0.1.0"
+repository = "trx64-mc/sdk-foundation"
+commit = "082106aa073d8b38099ebea94d0d2959673d7310"
+archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+
+[[source.file]]
+from = "blocks/cpus/cpu-t65/variants/vc20/T65.vhd"
+to = "cores/vc20/rtl/src/t65/T65.vhd"
+sha256 = "c3cf6843e7ed0c0225245082e00de9ff96112d2c88e9a4c8c3eb860faf379009"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/cpus/cpu-t65/variants/vc20/T65_ALU.vhd"
+to = "cores/vc20/rtl/src/t65/T65_ALU.vhd"
+sha256 = "1304187f21eb8ae25c577c91196e2140687a375420d6a589518d57e888931b3b"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/cpus/cpu-t65/variants/vc20/T65_MCode.vhd"
+to = "cores/vc20/rtl/src/t65/T65_MCode.vhd"
+sha256 = "0d47fea0d54fd8445a50f175e6351cb42129adc021ea36231e58ef20019cc3a9"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/cpus/cpu-t65/variants/vc20/T65_Pack.vhd"
+to = "cores/vc20/rtl/src/t65/T65_Pack.vhd"
+sha256 = "558ea9155186a21935203e182a4a4a4da50d1248035f3453f9502b14bd1d9ae5"
+mode = "100644"
+
+[[source]]
+id = "host-platform/large-core-host"
+release = "kit-0.1.0"
+repository = "trx64-mc/sdk-foundation"
+commit = "082106aa073d8b38099ebea94d0d2959673d7310"
+archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/app_i2c.v"
+to = "cores/vc20/mono/host/app_i2c.v"
+sha256 = "505afb25cf9d0824d61dce57192dd38a3b24cbb1a1df09eb97749b20144ffb7e"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/variants/vc20/app_input.v"
+to = "cores/vc20/mono/host/app_input.v"
+sha256 = "ecb775fe3e84cffc549bd73f73b26604e28156aba2d9c17cfa9d88299e9fb5cb"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/av_rgb.v"
+to = "cores/vc20/mono/host/av_rgb.v"
+sha256 = "429e46a4f436bad774273620fdd3ad4c56f2c1a007f8be433d015e90b2d6bd5a"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/bling_io.v"
+to = "cores/vc20/mono/host/bling_io.v"
+sha256 = "eba3d176bdb815ed0e996c74f4ddc685ca8f55a5a3f5e472f0f26f081b3e5ead"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/bling_keyboard.v"
+to = "cores/vc20/mono/host/bling_keyboard.v"
+sha256 = "afe37d0ac7b18313cf40d1e3ec5c5889bd63b775f3410104f72d01379a472ee4"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/variants/vc20/bootrom_pkg.vhd"
+to = "cores/vc20/mono/host/bootrom_pkg.vhd"
+sha256 = "6fbb8b0b8faf2496da72c8ba6d8bbf4381859fba259d85edcadc0c888057408b"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/c64_text.v"
+to = "cores/vc20/mono/host/c64_text.v"
+sha256 = "32d91c43e9d011f15c7e0fbe14bf07e7f5f841676f21398b2ce320584c63e9b2"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/c64u_keyboard.v"
+to = "cores/vc20/mono/host/c64u_keyboard.v"
+sha256 = "1e8d852d2ba4bc78be537b87b064dbed0713047317397ecdbf9210d5f29e5a9c"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/cache_cfg_pkg.vhd"
+to = "cores/vc20/mono/host/cache_cfg_pkg.vhd"
+sha256 = "67a1cf45d1d470533ffa3534d001c92142c36011919759d2c5cbbdbdcb3978e9"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/cal_seq.v"
+to = "cores/vc20/mono/host/cal_seq.v"
+sha256 = "c007f73250cd72b6850d894222d0891a62026883a5adead472fdb9026bc62236"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/cart_fill.v"
+to = "cores/vc20/mono/host/cart_fill.v"
+sha256 = "234c00a1e1e1e07312682477ab5afea643bc533e2ff6fcd97204d9aa645f201d"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/case_leds.v"
+to = "cores/vc20/mono/host/case_leds.v"
+sha256 = "22b0d1a93de85f2e23c0b3e5617790cb25cb42dea46575e161fecc7cbcebccba"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/cdce_mode.v"
+to = "cores/vc20/mono/host/cdce_mode.v"
+sha256 = "38c385347918ba079946873cb82d82e4cf99ab0ead4d08afc7ba58e51ba13512"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/con_ring.v"
+to = "cores/vc20/mono/host/con_ring.v"
+sha256 = "64140e6e8d80a39f4bfaaaa767aa611987a495ccd8b8a5fa7559915269dcd4b3"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/ddr2_ctrl.v"
+to = "cores/vc20/mono/host/ddr2_ctrl.v"
+sha256 = "96814a264252bbd07cf2dec49b0b75f520907af2634877ee090160d0af51acad"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/ddr2_lean.v"
+to = "cores/vc20/mono/host/ddr2_lean.v"
+sha256 = "c58e7384237ccb9176aa84f06a2bf86a0ed2bf34f8e3640b546bdad5a9a64b87"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/ddr2_pins.xdc"
+to = "cores/vc20/mono/host/ddr2_pins.xdc"
+sha256 = "fe8a80feaaf6349cfcfdbb7e83547a1f07ecf922d25d9af7916515525546a691"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/ddr2_port.v"
+to = "cores/vc20/mono/host/ddr2_port.v"
+sha256 = "470bf676b4fe289cb9c4f7f651347d1f17b46a15b1a7ec6cd40a94f2289916fb"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/dfx_decouple.v"
+to = "cores/vc20/mono/host/dfx_decouple.v"
+sha256 = "a41ee63ac2564793e0a5ed4d0c358dc8c1b1745d37128f50b6b6759f3a4fbda9"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/esp_ctl.v"
+to = "cores/vc20/mono/host/esp_ctl.v"
+sha256 = "e57b38bcf8c61a9c27fd2be1bd432cf0db8008218a737811c0bcc68ffe88b562"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/flash_gate.vhd"
+to = "cores/vc20/mono/host/flash_gate.vhd"
+sha256 = "8e116d2031628c6610f268394d8ac33541f0a8a1c3d2b791798072080c685490"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/gideon_vhdl.tcl"
+to = "cores/vc20/mono/host/gideon_vhdl.tcl"
+sha256 = "1ca451ab716e70bf6e4eb12950078b73813c9c943f1ca4734cfebf3d3ea60134"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/hdmi_modes.vh"
+to = "cores/vc20/mono/host/hdmi_modes.vh"
+sha256 = "adbd0161c4b2753a779de42a67280326e3544b04c493b7e6fed600593d45d768"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/variants/vc20/hdmi_out.v"
+to = "cores/vc20/mono/host/hdmi_out.v"
+sha256 = "fcfba188f70fa6242ce8650bcac676d094a5d63ab095d2dd99475cfaa6ac81c7"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/hdmi_timing.v"
+to = "cores/vc20/mono/host/hdmi_timing.v"
+sha256 = "7bdb192f5dec5bb8cb38058025882dc7401ad9b7c56e7805ee54a7b101ed190a"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/i2s_out.v"
+to = "cores/vc20/mono/host/i2s_out.v"
+sha256 = "a4e956a4c64ea7388944879b624320167744eb02ecb1fb7c8f69734a0e7f19bc"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/jtag_dbg.v"
+to = "cores/vc20/mono/host/jtag_dbg.v"
+sha256 = "5562d6d760c1db985049915cb1b43ba89b0fba37e2eef8da7f81860d7c0870e9"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/mem/ovl_font12.mem"
+to = "cores/vc20/mono/host/mem/ovl_font12.mem"
+sha256 = "a2e0a48430d58b6cd9b1af6e2095c83a5a2406c4d0516027faecfca052a2e3d4"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/mem/ovl_font8.mem"
+to = "cores/vc20/mono/host/mem/ovl_font8.mem"
+sha256 = "73dd4f5861066a09dbdb1c7dc80ce8e5667374aac1e38ed6712ce144fd537aa4"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/mode_ctl.v"
+to = "cores/vc20/mono/host/mode_ctl.v"
+sha256 = "c4de6fd49be113c941fa5a3685f42e0dcc5cd307de557ba81b16daf0c0a3ca6d"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/variants/vc20/mode_req.v"
+to = "cores/vc20/mono/host/mode_req.v"
+sha256 = "9169ac5a6dfdfc14d1c1193d647fd7a076d1a025eba47d147f1d51cc02f8ecbb"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/variants/vc20/overlay.v"
+to = "cores/vc20/mono/host/overlay.v"
+sha256 = "38464cf2d303acd83c74a092d28acd7e95b8950628b63d7361836db0fb491f30"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/pal_ram.v"
+to = "cores/vc20/mono/host/pal_ram.v"
+sha256 = "edfad4b74fb88e9c122f74d2359b11e69ca56a50e6ad6c956744656b6e1a37bd"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/variants/vc20/pins.xdc"
+to = "cores/vc20/mono/host/pins.xdc"
+sha256 = "50dea283b4d479bfbbf456d071ac2016769cfe943eaabc34762cd800128ff8ad"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/variants/vc20/pix_layer.v"
+to = "cores/vc20/mono/host/pix_layer.v"
+sha256 = "043eb7f89034817a5b1e5a0ffb5ca84f17f47135ce1ca07789199126dda20f19"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/pktport_host.v"
+to = "cores/vc20/mono/host/pktport_host.v"
+sha256 = "1992075a38a2f9641193fcfa67cc8d104e9df46955d24a6fe783d70312535809"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/portlock_clk.v"
+to = "cores/vc20/mono/host/portlock_clk.v"
+sha256 = "9557a50c17396c6f9ae13413486ad33ff042e9ee558107f2d1e4e0e973ae7ba8"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/pseudo_dpram_8x32_x7.vhd"
+to = "cores/vc20/mono/host/pseudo_dpram_8x32_x7.vhd"
+sha256 = "dcd5b331c2c0928a24750e90a370a973f9d7a52410693286ca9da3c61b7201c1"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/reu_ddr_map.v"
+to = "cores/vc20/mono/host/reu_ddr_map.v"
+sha256 = "79086cfb382b6cdb5242f674b4ad65ae072ebe446a5380cb4d32af68e0c029bf"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/rv_dbg.v"
+to = "cores/vc20/mono/host/rv_dbg.v"
+sha256 = "32579aa9737ea91b8bee0b72004a25b5d157701ccf98895d435c65861d07e5f5"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/rv_dcache.vhd"
+to = "cores/vc20/mono/host/rv_dcache.vhd"
+sha256 = "a1cdb64201875efe2f02c434002e6e0bf461706fb0fbf8d9cd49a488dc1b376d"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/rv_icache.vhd"
+to = "cores/vc20/mono/host/rv_icache.vhd"
+sha256 = "6bdb07d1de94fa277d5a9a814c0f8718075ff06b816a49a347e97c49170d631e"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/rvlite_wrapper_dc.vhd"
+to = "cores/vc20/mono/host/rvlite_wrapper_dc.vhd"
+sha256 = "28012962994c96b5426fe792929eb64468cd8990b183573dd0d49f35f215f3d9"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/variants/vc20/top.v"
+to = "cores/vc20/mono/host/top.v"
+sha256 = "8b361fdf07cf335167ec2e1f3dd1cedfb53c7de87e46dff620edcc426cd8a5a5"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/trx_gain.v"
+to = "cores/vc20/mono/host/trx_gain.v"
+sha256 = "fcd5d2eb97271b07cd1f69459ac0d71cbfab026778e744644537b7e093fde497"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/trx_tone.v"
+to = "cores/vc20/mono/host/trx_tone.v"
+sha256 = "c705f7e9bf822a32804c871d649016b72d93aaab998b9aa980b423861b81121a"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/uci_unit.vhd"
+to = "cores/vc20/mono/host/uci_unit.vhd"
+sha256 = "705179702e4be82a2d0235d6c9cb1706f79dedadcdbab760fd7c1219e697fc2a"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/ui_buttons.v"
+to = "cores/vc20/mono/host/ui_buttons.v"
+sha256 = "c275c19ecf8826bce31eb0a7e4cddd49ef3b7b4fc2124d188a1ef5055217bb03"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/variants/vc20/ultimate_sys.vhd"
+to = "cores/vc20/mono/host/ultimate_sys.vhd"
+sha256 = "43380e56b911916565e543db44f75e22909a20b300cd8122bbf55dd8ec94d066"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/usb_dpram.vhd"
+to = "cores/vc20/mono/host/usb_dpram.vhd"
+sha256 = "a82bd587f45786ffffdc016840d1b388e74f1d5ad663d0d91f5d1089b4c37af0"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/usb_phy.v"
+to = "cores/vc20/mono/host/usb_phy.v"
+sha256 = "edf86e3ce3ad9783da85f123a61ba31a3a3ba59403c67a730522e5c3bbf26a82"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/usb_pins.xdc"
+to = "cores/vc20/mono/host/usb_pins.xdc"
+sha256 = "a54bef36e0616d4a55b58e5838c1d909aca4e0110cead44879c516c1bd3a99e2"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/vic_scaler.v"
+to = "cores/vc20/mono/host/vic_scaler.v"
+sha256 = "256ffaa8d4cd613d603e058316ab82eb42959f03ff75958f09a402f026e28e6e"
+mode = "100644"
+
+[[source]]
+id = "io-chips/io-via6522"
+release = "kit-0.1.0"
+repository = "trx64-mc/sdk-foundation"
+commit = "082106aa073d8b38099ebea94d0d2959673d7310"
+archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+
+[[source.file]]
+from = "blocks/io-chips/io-via6522/vc20_via6522.vhd"
+to = "cores/vc20/rtl/src/vc20_via6522.vhd"
+sha256 = "0f0f8b52d69a46e7ee89c20c83ea2fa233c2fc75bf71bb5593b2521967c7e213"
+mode = "100644"
+
+[[source]]
+id = "reference-machines/ddt-mandelbrot"
+release = "kit-0.1.0"
+repository = "trx64-mc/sdk-foundation"
+commit = "082106aa073d8b38099ebea94d0d2959673d7310"
+archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+
+[[source.file]]
+from = "blocks/reference-machines/ddt-mandelbrot/mono/host/gtp_pins.xdc"
+to = "cores/vc20/mono/host/gtp_pins.xdc"
+sha256 = "15c16bfc09b3312791c94c1538b62c471a3f7958920dc3ebafd0925eaff7edba"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/ddt-mandelbrot/mono/host/hdmi_enc/LICENSE-APACHE"
+to = "cores/vc20/mono/host/hdmi_enc/LICENSE-APACHE"
+sha256 = "7c6c1ea9fbe1f376e2fc1ff4b0e5fe3f9896dd41f9fff101b7e69994a55f0d56"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/ddt-mandelbrot/mono/host/hdmi_enc/LICENSE-MIT"
+to = "cores/vc20/mono/host/hdmi_enc/LICENSE-MIT"
+sha256 = "b39d2287911147fbe58a5a288aa0f2a38b4459575e168551c2a3e3853e01536d"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/ddt-mandelbrot/mono/host/hdmi_enc/audio_clock_regeneration_packet.sv"
+to = "cores/vc20/mono/host/hdmi_enc/audio_clock_regeneration_packet.sv"
+sha256 = "c07e7b7b928792464d69f34d41b56fec380d2c4829f66bd864db383a2f326464"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/ddt-mandelbrot/mono/host/hdmi_enc/auxiliary_video_information_info_frame.sv"
+to = "cores/vc20/mono/host/hdmi_enc/auxiliary_video_information_info_frame.sv"
+sha256 = "67a76d1f52e149306115f67180874bdfd63cd64def86ea3bc8124f83cedd412d"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/ddt-mandelbrot/mono/host/hdmi_enc/hdmi.v"
+to = "cores/vc20/mono/host/hdmi_enc/hdmi.v"
+sha256 = "01c1a19750bd1e69f6c3bfe304d0ad366ebdfaf63ad526ce8a83b0d7d573fe25"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/ddt-mandelbrot/mono/host/hdmi_enc/packet_assembler.sv"
+to = "cores/vc20/mono/host/hdmi_enc/packet_assembler.sv"
+sha256 = "9345b3f303b4fed881a06856d62e43b93ba64376f50ca93165d0111e600ee822"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/ddt-mandelbrot/mono/host/hdmi_enc/packet_picker.sv"
+to = "cores/vc20/mono/host/hdmi_enc/packet_picker.sv"
+sha256 = "b73a96bc5dc89ad9df82d0757883edb5e70038d6638857d6459a65c69662d083"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/ddt-mandelbrot/mono/host/hdmi_enc/tmds_channel.sv"
+to = "cores/vc20/mono/host/hdmi_enc/tmds_channel.sv"
+sha256 = "24bc60b92e12b2b9b9ab1a5f52ef6785a3f582aa40f3771015c1ac46d1086d91"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/ddt-mandelbrot/mono/host/hdmi_gtp.v"
+to = "cores/vc20/mono/host/hdmi_gtp.v"
+sha256 = "d651cc7d8c165b14bf7767b19e3eee942b180bddf01df0c9f2f090bf20bdda0c"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/ddt-mandelbrot/mono/host/tmds_rep.v"
+to = "cores/vc20/mono/host/tmds_rep.v"
+sha256 = "e03eb52fc0bb63b5d80b1163e2ef1b9c6367ba2ce1dc3c3bec5cb70edfa12eed"
+mode = "100644"
+
+[[source]]
+id = "reference-machines/vc20"
+release = "kit-0.1.0"
+repository = "trx64-mc/sdk-foundation"
+commit = "082106aa073d8b38099ebea94d0d2959673d7310"
+archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+
+[[source.file]]
+from = "blocks/reference-machines/vc20/layer2_vc20.v"
+to = "cores/vc20/layer2_vc20.v"
+sha256 = "d8670912888c8b8018819c3ec20a0f7f0d1174de7c98150f532e0068dafa19a8"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/vc20/mono/build_mono.tcl"
+to = "cores/vc20/mono/build_mono.tcl"
+sha256 = "db58f6da40397d8cbf6eb5dd45d3b2c97589bbfa089b4ef2640b9619ca0e15ba"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/vc20/rtl/NOTICE"
+to = "cores/vc20/rtl/NOTICE"
+sha256 = "b583595673b3a44be08c64909142abcfe2bb4290e94fa58e08be231aa0d2c6f9"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/vc20/rtl/src/vic20.vhd"
+to = "cores/vc20/rtl/src/vic20.vhd"
+sha256 = "6e467b5da551779ebbaaf32e1c4c152db72225045bd82b5765b225fc65a840fe"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/vc20/rtl/src/vic20_clocks.vhd"
+to = "cores/vc20/rtl/src/vic20_clocks.vhd"
+sha256 = "12d00302d9e3aaf005682520fdd738a742521c626abb32db93386d0b79a8bb22"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/vc20/rtl/src/vic20_keyboard.vhd"
+to = "cores/vc20/rtl/src/vic20_keyboard.vhd"
+sha256 = "7ca180b92d1bbaf363853c32e3296dcc31221dccdad8791f20c5d9746bacc571"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/vc20/rtl/trx/vc20_core.vhd"
+to = "cores/vc20/rtl/trx/vc20_core.vhd"
+sha256 = "2580b24e6e6507b0fb6b378ce03934d113a9c93495a3f2d2ae3a72984d9e1c55"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/vc20/rtl/trx/vc20_glue.vhd"
+to = "cores/vc20/rtl/trx/vc20_glue.vhd"
+sha256 = "53f2d03e4e84ae022a4dddb4a6417b051bd1f10e55b389d45f1c30fcf3a4213b"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/vc20/rtl/trx/vc20_pixw.vhd"
+to = "cores/vc20/rtl/trx/vc20_pixw.vhd"
+sha256 = "ee49ed2caf867aa139eaad4226addf7406c835439095569bfd03ecf2f9c99d83"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/vc20/rtl/trx/vc20_ram.vhd"
+to = "cores/vc20/rtl/trx/vc20_ram.vhd"
+sha256 = "b873fc2d91edf5f1b2dc25e577a980550ae11a9e2a2a28efbb6eb8104a6084ea"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/reference-machines/vc20/rtl/trx/vc20_regs.vhd"
+to = "cores/vc20/rtl/trx/vc20_regs.vhd"
+sha256 = "e4f80599cb3828a8a98c6b1131636b3a33f41c199ca5a2ce855d5b1c719963df"
+mode = "100644"
+
+[[source]]
+id = "sound-chips/sound-redip-sid"
+release = "kit-0.1.0"
+repository = "trx64-mc/sdk-foundation"
+commit = "082106aa073d8b38099ebea94d0d2959673d7310"
+archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+
+[[source.file]]
+from = "blocks/sound-chips/sound-redip-sid/variants/vc20/pot_port.v"
+to = "cores/vc20/pot_port.v"
+sha256 = "061edd6b17eb6b95e195b3c1a6c829510913ec92741efca7897e18f3f8d8e75e"
+mode = "100644"
+
+[[source]]
+id = "video-chips/video-vic20-m6561"
+release = "kit-0.1.0"
+repository = "trx64-mc/sdk-foundation"
+commit = "082106aa073d8b38099ebea94d0d2959673d7310"
+archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+
+[[source.file]]
+from = "blocks/video-chips/video-vic20-m6561/m6561.vhd"
+to = "cores/vc20/rtl/src/m6561.vhd"
+sha256 = "e669dd2ae31043f90430a99225ca219d879c50ace469827d985bbe9b431a3b46"
+mode = "100644"

@@ -1,0 +1,36 @@
+# The one configuration file of this repository (T279.1 P-2): every value that differs between forks is here, and no script holds one.
+# This file belongs to the fork: upstream never changes it after it was created, so a merge of an upstream release never conflicts here.
+# A key left out takes the default of tools/trx64cfg.py; `python3 tools/trx64cfg.py json` shows the whole configuration, `check` checks it.
+
+[fork]
+name = "vc20"
+# the cores the pipeline builds, each cores/<id>/core.toml
+cores = ["vc20"]
+
+[releases]
+# empty = this repository's own GitHub releases (D9); "owner/name" = a builds repository (the token BUILDS_TOKEN must reach it)
+repository = ""
+tag_prefix = ""
+keep_prereleases = 10
+publish_refs = ["main"]
+
+[vivado]
+# where the bitstream is built (D8): none = never in CI (a missing key is red with a message; build with tools/build_local.sh and publish
+# with ci/bits.py publish), local = a self-hosted runner (runners/local/, docs/upstream/runner-local.md), ephemeral = a rented server
+# (ci/ephemeral/, docs/upstream/runner-ephemeral.md)
+host = "ephemeral"
+runner_label = "trx64-vivado"
+image = "vivado-env:2024.1"
+# GitHub numeric user ids whose own pushes start Vivado without the approval of the environment `vivado`
+approvers = [682272]
+
+[sdk]
+# empty = the release sdk.pin names
+release = ""
+
+[registry]
+# T239.4.5: the release workflow writes the core's registry entry and opens the pull request. Off until tools/register.py sets publish = true.
+publish = true
+repository = "trx64-mc/registry"
+maintainer = "Jondalar"
+state = "maintained"

@@ -1,0 +1,49 @@
+core VC20 VIC-20
+area F1 Home
+  tab 1 Home
+    task Reset (closes the menu)
+    task Reload ROMs, reset (closes the menu)
+    media Program
+    media Drive {Drive Bus ID}:
+    fixed Save as config...
+    fixed Load config...
+  tab 0 Drive (a page)
+area F3 Library
+  tab 1 Browse
+    browser Browse
+      filetype .prg: Run PRG | Load PRG (no reset, no start)
+      filetype .p00: Run PRG | Load PRG (no reset, no start)
+      filetype .d64: Mount Disk | Mount Disk Read Only | Mount Disk Unlinked | Run Disk | Browse Disk
+        inside .prg: Mount & Run | Real Run
+      filetype .g64: Mount Disk | Mount Disk Read Only | Mount Disk Unlinked | Run Disk
+      filetype .rom: Set as 1541 ROM
+area F5 VIC-20
+  tab 1 VIC-20
+    setting Memory Expansion = Unexpanded | +3K | +8K | +16K | +24K | +3K +24K | +3K +24K +8K at $A000 (default Unexpanded, at next reset)
+    setting Block 5 ($A000), when expanded = RAM | ROM (read only) (default RAM, at next reset)
+    setting System Mode = PAL | NTSC (default PAL, at next reset)
+    setting JiffyDOS = Off | On (default Off, at next reset)
+    setting Datasette port = Off (file only) | External datasette (default Off (file only), live)
+    setting Drive = Disabled | Enabled (default Enabled, live)
+    setting Drive Bus ID = 8 | 9 | 10 | 11 (default 8, live)
+    setting Extra RAM = Disabled | Enabled (default Disabled, live)
+    setting Disk swap delay = 100 ms | 200 ms | 300 ms | 400 ms | 500 ms | 600 ms | 700 ms | 800 ms | 900 ms | 1000 ms (default 100 ms, live)
+    setting LED Load Indicator = On | Off (default On, live)
+area F8 System (shifted)
+  tab 1 System
+    heading Actions
+    fixed Restart core
+    fixed Return to host menu
+    fixed Power cycle
+    fixed Power off
+    heading Network
+    fixed WiFi
+    heading Support
+    fixed Bug report
+    fixed Keys and help
+    heading Reset
+    fixed Reset to host defaults
+    heading Status
+    info Build
+    info ROMs
+    info Libraries

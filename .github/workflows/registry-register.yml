@@ -1,0 +1,25 @@
+name: Registry registration
+
+# Adds the maintainer of this repository to the registry's maintainers.toml by a pull request (tools/registry_register.py; started by
+# tools/register.py, docs/upstream/registry.md). Needs the secret REGISTRY_TOKEN and the variable REGISTRY_SSH_PUB. It never runs in the example itself.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  register:
+    name: Registration pull request
+    if: ${{ github.repository_owner != 'trx64-mc' && github.repository != 'trx64-mc/core-example' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The pull request
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          REGISTRY_SSH_PUB: ${{ vars.REGISTRY_SSH_PUB }}
+        run: python3 -I tools/registry_register.py
