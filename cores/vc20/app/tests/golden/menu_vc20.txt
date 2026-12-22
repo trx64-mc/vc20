@@ -16,6 +16,11 @@ area F3 Library
       filetype .d64: Mount Disk | Mount Disk Read Only | Mount Disk Unlinked | Run Disk | Browse Disk
         inside .prg: Mount & Run | Real Run
       filetype .g64: Mount Disk | Mount Disk Read Only | Mount Disk Unlinked | Run Disk
+      filetype .d71: Mount Disk | Mount Disk Read Only | Mount Disk Unlinked | Run Disk | Browse Disk
+        inside .prg: Mount & Run | Real Run
+      filetype .g71: Mount Disk | Mount Disk Read Only | Mount Disk Unlinked | Run Disk
+      filetype .d81: Mount Disk | Mount Disk Read Only | Run Disk | Browse Disk
+        inside .prg: Mount & Run | Real Run
       filetype .rom: Set as 1541 ROM
 area F5 VIC-20
   tab 1 VIC-20
@@ -24,6 +29,7 @@ area F5 VIC-20
     setting System Mode = PAL | NTSC (default PAL, at next reset)
     setting JiffyDOS = Off | On (default Off, at next reset)
     setting Datasette port = Off (file only) | External datasette (default Off (file only), live)
+    setting Drive model = Auto | 1541 | 1571 | 1581 (default Auto, live)
     setting Drive = Disabled | Enabled (default Enabled, live)
     setting Drive Bus ID = 8 | 9 | 10 | 11 (default 8, live)
     setting Extra RAM = Disabled | Enabled (default Disabled, live)

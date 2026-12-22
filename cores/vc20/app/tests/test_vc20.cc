@@ -642,10 +642,10 @@ int main()
     {
         CHECK_STR(vc20_desc.folder, "vc20");
         CHECK_STR(vc20_desc.cor_name, "VIC-20");
-        CHECK_EQ(vc20_desc.nroms, 8);                                   // BASIC, KERNAL, NTSC KERNAL (T316 D8), CHAR, the 1541's and the three JiffyDOS rows (T199, T316 D8)
+        CHECK_EQ(vc20_desc.nroms, 10);                                  // BASIC, KERNAL, NTSC KERNAL (T316 D8), CHAR, the 1541's and the three JiffyDOS rows (T199, T316 D8)
         CHECK(!vc20_desc.roms[2].required && !vc20_desc.roms[4].required && !vc20_desc.roms[5].required && !vc20_desc.roms[6].required && !vc20_desc.roms[7].required);
-        CHECK_EQ(vc20_desc.nsettings, 10);                              // five of the core (two expansion, System Mode T316, JiffyDOS, the Datasette port T214), the four of the drive and the LED Load Indicator (T159)
-        CHECK_EQ(vc20_desc.ntasks, 7);                                  // Reset, Reload, and the drive's Reset / Create x2 / Save x2
+        CHECK_EQ(vc20_desc.nsettings, 11);                              // five of the core (two expansion, System Mode T316, JiffyDOS, the Datasette port T214), the four of the drive and the LED Load Indicator (T159)
+        CHECK_EQ(vc20_desc.ntasks, 12);                                  // Reset, Reload, and the drive's Reset / Create x5 / Save x4
         CHECK_STR(vc20_desc.tasks[0].label, "Reset");
         CHECK_STR(vc20_desc.tasks[1].label, "Reload ROMs, reset");
         CHECK(vc20_desc.tasks[0].closes_menu && vc20_desc.tasks[1].closes_menu);   // a reset from the menu closes it

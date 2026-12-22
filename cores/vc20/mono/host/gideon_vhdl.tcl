@@ -1,8 +1,9 @@
 # The VHDL of the c64_basic build: Gideon's RISC-V and the blocks around it (vendor/gideon), our
-# boot ROM package for his bootrom_8k, his 1541 drive (drive_unit.vhd, drive_mem.vhd, drive_l2.vhd),
+# boot ROM package for his bootrom_8k, his 1541/1571/1581 drive (cores/common/cbm_drive, drive_mem.vhd),
 # his command interface (uci_unit.vhd), and ultimate_sys.vhd that puts them together. Sourced by
 # build.tcl; the GHDL benches (sim/dma_bus, eth, input, usb, ultsys) read the list from here.
 set g ../vendor/gideon/fpga
+set cd ../cores/common/cbm_drive
 set gvhdl [list \
   $g/ip/busses/vhdl_source/io_bus_pkg.vhd $g/ip/busses/vhdl_source/mem_bus_pkg.vhd \
   $g/ip/busses/vhdl_source/io_bus_splitter.vhd $g/ip/busses/vhdl_source/mem_bus_arbiter_pri_32.vhd \
@@ -58,13 +59,12 @@ set gvhdl [list \
   $g/6502n/vhdl_source/proc_core.vhd $g/6502n/vhdl_source/cpu6502.vhd \
   $g/ip/memory/vhdl_source/pseudo_dpram_8x32.vhd $hd/pseudo_dpram_8x32_x7.vhd \
   $g/io/sigma_delta_dac/vhdl_source/noise_generator.vhd \
-  $g/1541/vhdl_source/c1541_pkg.vhd $g/1541/vhdl_source/via6522.vhd $g/1541/vhdl_source/cpu_part_1541.vhd \
+  $g/1541/vhdl_source/c1541_pkg.vhd $g/1541/vhdl_source/via6522.vhd \
+  $cd/tl_string_util_pkg.vhd $cd/cia_pkg.vhd $cd/cia_timer.vhd $cd/cia_registers.vhd $cd/stepper.vhd $cd/wd177x.vhd $cd/mm_drive_cpu.vhd \
   $g/1541/vhdl_source/c1541_timing.vhd $g/1541/vhdl_source/floppy_param_mem.vhd \
   $g/1541/vhdl_source/floppy_mem.vhd $g/1541/vhdl_source/floppy_stream.vhd $g/1541/vhdl_source/floppy.vhd \
-  $g/1541/vhdl_source/floppy_sound.vhd $g/1541/vhdl_source/drive_registers.vhd \
-  $g/1541/vhdl_source/c1541_drive.vhd ../cores/common/drive_mem.vhd ../cores/common/drive_unit.vhd \
-  ../cores/common/drive_l2.vhd \
-  $g/1541/vhdl_source/bin2gcr.vhd $g/1541/vhdl_source/gcr2bin.vhd $g/1541/vhdl_source/gcr_codec.vhd \
+  $g/1541/vhdl_source/floppy_sound.vhd $cd/drive_registers.vhd $cd/mm_drive.vhd ../cores/common/drive_mem.vhd \
+  $g/1541/vhdl_source/bin2gcr.vhd $g/1541/vhdl_source/gcr2bin.vhd $g/1541/vhdl_source/gcr_codec.vhd $cd/cbm_drive_l2.vhd \
   $g/ip/busses/vhdl_source/mem_bus_arbiter_pri.vhd $g/ip/busses/vhdl_source/mem_to_mem32.vhd \
   $g/ip/busses/vhdl_source/slot_bus_pkg.vhd $g/ip/synchroniser/vhdl_source/synchronizer_gzw.vhd \
   $g/ip/busses/vhdl_source/io_bus_bridge2.vhd $g/ip/memory/vhdl_source/dpram.vhd \

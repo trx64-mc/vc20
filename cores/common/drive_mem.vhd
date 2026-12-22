@@ -1,5 +1,5 @@
 --------------------------------------------------------------------------------
--- drive_mem: between Gideon's c1541_drive and its own DDR2 port (mig_arb
+-- drive_mem: between Gideon's mm_drive and its own DDR2 port (mig_arb
 -- client 2, a toggle handshake into ui_clk).
 --
 -- Everything is in DDR2, as in Gideon's design: the drive's 64 K image at
@@ -31,7 +31,7 @@ port (
     clock       : in  std_logic;
     reset       : in  std_logic;
 
-    drv_req     : in  t_mem_req_32;     -- from c1541_drive
+    drv_req     : in  t_mem_req_32;     -- from mm_drive
     drv_resp    : out t_mem_resp_32;
 
     dp_req_tgl  : out std_logic;        -- to mig_arb

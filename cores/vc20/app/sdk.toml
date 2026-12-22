@@ -12,8 +12,8 @@ desc = "vc20_desc"
 render = true
 # TOML A: the core's own (gateware.toml, checked against the RTL by tools/rtl_check.py) and the blocks of the host's TOML A (gateware/host.toml: the VIC-20 runs on the host bitstream,
 # V-4b) that the shared drivers (hw.cc) name: the host's mode register (cart_regs), the five ICAP blocks of the loader (the VIC-20 is a partial core: it can return to the host), the IEC block,
-# whose version byte the board's IEC probe reads, and audio_master (the host's master volume and tone: the rows Volume and Tone, T239.3 D36, as the VIC-20 had them before V-4). The drive window is the VIC-20's own block drive_a (gateware.toml: the registers its drive_l2 has, no WD177x); the block drive_wd of the host is
-# not taken, so the drive library's WD177x code (d1541_wd.cc, the library's source as in the shared app's TOML B, S12) compiles to nothing: the whole file is inside #ifdef DRV_HAS_drive_wd. No block of the cartridge page (c64cart), the ring (c64_debug), the DMA window (dma) or cmd_if is named, so board.cc runs no
+# whose version byte the board's IEC probe reads, and audio_master (the host's master volume and tone: the rows Volume and Tone, T239.3 D36, as the VIC-20 had them before V-4). The drive window is the VIC-20's own block drive_a (gateware.toml, with drive_wd,
+# the WD177x of its 1581). No block of the cartridge page (c64cart), the ring (c64_debug), the DMA window (dma) or cmd_if is named, so board.cc runs no
 # cartridge, ring, REU or command interface probe in this app.
 toml_a = "gateware.toml"
 base_toml_a = "host.toml"
@@ -31,7 +31,7 @@ needs = ["cbm1541", "cbmrun"]
 # RPC transports make (svc_call; the VIC-20's cases of the shared tests, TEST_APP_VC20)
 tests = { unit = ["vc20"], service = ["vc20_descgen", "vc20_romreq"], ui = ["vc20_desc", "vc20_hotkeys", "vc20_createflow", "vc20_ledcores"], api = ["vc20_memops"] }
 
-# The 1541 drive A on the IEC bus (the VIC-20's drive_l2): the shared library, the same sources as trx64u's app links (S12)
+# Drive A on the IEC bus (the VIC-20's cbm_drive_l2: 1541, 1571, 1581): the shared library, the same sources as trx64u's app links (S12)
 [[library]]
 name = "cbm1541"
 sources = ["cbm1541.cc", "d1541_drive.cc", "d1541_gcr.cc", "d1541_wd.cc", "cbm1541_exports.cc"]
@@ -41,8 +41,8 @@ exports = [{ name = "cbm1541", major = 1, table = "cbm1541_table" }]
 register_ops = "cbm1541_register"
 capability = "drive_a"
 needs = ["newfile"]
-# T239.5 D4: the drive library on this app's descriptor against the model of drive A (with the WD177x block: cbm1541_wd), and the mounts of its media engine
-tests = { unit = ["cbm1541", "cbm1541_wd"], service = ["vc20_mounts"] }
+# T239.5 D4: the drive library on this app's descriptor against the model of drive A, and the mounts of its media engine
+tests = { unit = ["cbm1541"], service = ["vc20_mounts"] }
 
 # Run PRG and Load PRG (cbm_run.cc) on the BASIC loader of the CBM family
 [[library]]

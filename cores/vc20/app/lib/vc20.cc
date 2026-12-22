@@ -63,12 +63,13 @@ static const char *const dset_names[] = { "Off (file only)", "External datasette
 static const uint8_t dset_bytes[2] = { 0x00, 0x13 };
 static const RegBind b_dset = { VC20_TAPE_PIN, 0, 0x13, dset_bytes };
 static const char *const sysmode_names[] = { "PAL", "NTSC" };
-static const Setting settings[5 + CBM1541_NSETTINGS] = {
+static const Setting settings[5 + CBM1541_NSETTINGS + CBM_MODEL_NSETTINGS] = {
     { "Memory Expansion (at next reset)", exp_names,  7, 0, WHEN_RESET, 0, &b_exp, 0, 0, 0, 0, "Memory Expansion" },
     { "Block 5 ($A000), when expanded",   blk5_names, 2, 0, WHEN_RESET, 0, &b_blk5 },
     { "System Mode", sysmode_names, 2, 0, WHEN_RESET, "vc20.set_sysmode" },
     { KEY_JIFFY, jiffy_names, 2, 0, WHEN_RESET, "vc20.set_jiffy" },
     { "Datasette port", dset_names, 2, 0, WHEN_LIVE, 0, &b_dset },
+    CBM_MODEL_SETTING,
     CBM1541_SETTINGS,
 };
 
@@ -226,7 +227,7 @@ static int op_set_jiffy(CoreCtx *c, const OpArgs &a, OpOut &o)
 
 // The names the old application tried (the VICE and the Commodore part names), first match wins. The KERNAL row names no NTSC file (T316 D10): a folder
 // without a PAL KERNAL does not start, the missing row is named. The NTSC rows are optional; System Mode NTSC takes them (pick_kernal).
-static const RomSpec roms[8] = {
+static const RomSpec roms[10] = {
     { "BASIC", { "basic.bin", "basic", "basic-901486-01.bin", 0 }, { VC20_BASIC_BYTES, 0 }, true, 0, "vc20.put_basic" },
     { "KERNAL", { "kernal.bin", "kernal", "kernal.901486-07.bin", 0 }, { VC20_KERNAL_BYTES, 0 }, true, 0, "vc20.put_kernal" },
     { "NTSC KERNAL", { "kernal-ntsc.bin", "kernal_ntsc.bin", NTSC_KERNAL_FILE, "kernal-901486-06.bin", 0 }, { VC20_KERNAL_BYTES, 0 }, false, 0, "vc20.put_ntsc_kernal" },
@@ -241,6 +242,8 @@ static const RomSpec roms[8] = {
       { VC20_KERNAL_BYTES, 0 }, false, 0, "vc20.put_jiffy_ntsc_kernal" },
     { "JiffyDOS 1541 ROM", { "jiffydos-1541.bin", "jiffydos1541.bin", "jiffydos_1541.bin", "jiffydos-1541-ii.bin", "jiffydos1541-ii.bin", "jiffydos.bin", 0 },
       { 16384, 32768, 0 }, false, 0, "vc20.put_jiffy_rom" },
+    CBM1571_ROM,
+    CBM1581_ROM,
 };
 
 // ---- control -------------------------------------------------------------------------------------------------------------------
@@ -342,21 +345,25 @@ static const FileAction prg_actions[] = {
 static const FileAction rom_actions[] = {
     { "Set as 1541 ROM", "vc20.set_drive_rom", file_bind, 1, false, 0, 0 },
 };
-static const FileType filetypes[2 + CBM1541_NFILETYPES] = {
+static const FileType filetypes[2 + CBM1541_NFILETYPES + CBM1571_NFILETYPES + 1] = {
     { ".prg", prg_actions, 2 },
     { ".p00", prg_actions, 2 },
     { ".d64", c1541_d64_actions, 5, ".prg", c1541_inner_actions, 2 },
     { ".g64", c1541_g64_actions, 4, 0, 0, 0 },
+    CBM1571_FILETYPES,
+    CBM1581_FILETYPE,
     { ".rom", rom_actions, 1, 0, 0, 0 },
 };
 
-static const Task tasks[2 + CBM1541_NTASKS] = {
+static const Task tasks[2 + CBM1541_NTASKS + CBM1571_NTASKS + CBM1581_NTASKS] = {
     { "Reset", "machine.cold_reset", 0, 0, true },
     { "Reload ROMs, reset", "machine.reload_roms", 0, 0, true },
     CBM1541_TASKS,
+    CBM1571_TASKS,
+    CBM1581_TASKS,
 };
 
-static const MediaSlot media[] = { { "Program", "vc20.program", 0, 0, 0 }, CBM1541_MEDIA };
+static const MediaSlot media[] = { { "Program", "vc20.program", 0, 0, 0 }, CBM_DRIVES_MEDIA };
 
 static const MemRegion vc20_mem_regions[] = { { 0, 0x10000, MK_RAM, 0, 0, "RAM" } };
 static const MemMap vc20_mem = { vc20_mem_regions, 1, true, 0 };
@@ -385,7 +392,7 @@ static void vc20_register(OpRegistry &r)
     cbm1541_register(r);
 }
 
-// The VIC-20 core carries the 1541 (drive_l2) on the IEC bus; the cbm1541 library serves it (a library that needs the capability is refused
+// The VIC-20 core carries the drive (cbm_drive_l2: 1541, 1571, 1581) on the IEC bus; the cbm1541 library serves it (a library that needs the capability is refused
 // or loads as these say, T104.2 D3).
 static const char *const caps[] = { "iec", "drive_a" };
 
@@ -402,10 +409,10 @@ const CoreDesc vc20_desc = {
     "vc20",
     "VIC-20 Settings",
     1,
-    roms, 8,
-    settings, 5 + CBM1541_NSETTINGS,
-    tasks, 2 + CBM1541_NTASKS,
-    filetypes, 2 + CBM1541_NFILETYPES,
+    roms, 10,
+    settings, 5 + CBM1541_NSETTINGS + CBM_MODEL_NSETTINGS,
+    tasks, 2 + CBM1541_NTASKS + CBM1571_NTASKS + CBM1581_NTASKS,
+    filetypes, 2 + CBM1541_NFILETYPES + CBM1571_NFILETYPES + 1,
     media, 2,
     // 224 x 283, one buffer pixel per VIC-20 pixel, a pixel 5 : 3 wide (T272): 5 x 3 at 1080p Integer, 1120 x 849 centred on 1920 x 1080; the buffers are the core's
     // reset values of FB_BASE / FB_STRIDE (desc.toml [video] is the same)

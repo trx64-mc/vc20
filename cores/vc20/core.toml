@@ -3,4 +3,5 @@ id           = "vc20"
 name         = "VIC-20"
 version      = "0.6.0"
 experimental = false
+layer2_extra = ["IEC_RESET_O"]
 icon         = "logo/icon.rgb565"

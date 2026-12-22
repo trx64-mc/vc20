@@ -56,7 +56,7 @@
 --     +0E) and the mixer bytes 8..11 (sid_gains2).
 --   - The UCI (T28) is not here any more (T103): it is the core's, behind the cw_* window; the old
 --     window 0x10044000-0x10045FFF acks with 0. The ITU word g_capabilities is unchanged.
---   - Drive A (drive_unit: Gideon's c1541_drive) at 0x10020000, its memory
+--   - Drive A (cbm_drive_l2: Gideon's mm_drive) at 0x10020000, its memory
 --     on a DDR2 port of its own (drv_mem_*, mig_arb client 2 in top.v); its
 --     serial bus pins go to iec_bus.v in top.v. Drive B and the IEC processor
 --     (0x10028000) are not there.
@@ -323,7 +323,7 @@ port (
     -- the RISC-V's own state for rv_dbg.v: PC of the execute stage's last
     -- instruction, the CPU's bus state (see the packing at the assignment)
     rv_tap          : out std_logic_vector(127 downto 0);
-    -- T79: the 1541 drive and the GCR codec live in layer 2 (drive_l2.vhd):
+    -- T79: the 1541 drive and the GCR codec live in layer 2 (cbm_drive_l2.vhd):
     -- their I/O bus regions, the timing ticks, the C64 stop and reset, and
     -- the system bus for the drive's snoop go out flat
     tick_16MHz_o    : out std_logic;
@@ -836,7 +836,7 @@ begin
         SPI_MOSI    => flash_mosi,
         SPI_MISO    => flash_miso );
 
-    -- T79: GCR encoder/decoder (drive_l2.vhd, layer 2) the app's disk image code uses (HARDWARE_ENCODING),
+    -- T79: GCR encoder/decoder (cbm_drive_l2.vhd, layer 2) the app's disk image code uses (HARDWARE_ENCODING),
     -- at 0x060500 as in his ultimate_logic_32
     gcr_io_read  <= gcr_req.read;
     gcr_io_write <= gcr_req.write;
@@ -1617,7 +1617,7 @@ begin
     c64_reset_req <= not c64_reset_n;
     hdmi_ddc_en   <= ddc_en_i;
 
-    -- T79: drive A (drive_l2.vhd, layer 2), as in ultimate_logic_32 (registers, parameter RAM, 64 K image
+    -- T79: drive A (cbm_drive_l2.vhd, layer 2), as in ultimate_logic_32 (registers, parameter RAM, 64 K image
     -- at 0x0EE0000, sounds at 0x0EC0000); it stops with the C64 when the app
     -- asks for that (stop_on_freeze)
     drv_io_read  <= drv_req.read;

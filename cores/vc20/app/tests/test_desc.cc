@@ -186,7 +186,7 @@ int main(int, char **argv)
         static const char *const ref_g64[] = { "Mount Disk", "Mount Disk Read Only", "Mount Disk Unlinked", "Run Disk" };
         static const char *const ref_d81[] = { "Mount Disk", "Mount Disk Read Only", "Run Disk", "Browse Disk" };
         struct Ref { const char *ext; const char *const *names; int n; };
-        static const Ref refs[] = { { ".d64", ref_d64, 5 }, { ".g64", ref_g64, 4 }, { ".d81", ref_d81, 4 } };
+        static const Ref refs[] = { { ".d64", ref_d64, 5 }, { ".g64", ref_g64, 4 }, { ".d71", ref_d64, 5 }, { ".g71", ref_g64, 4 }, { ".d81", ref_d81, 4 } };
         int seen_cbm = 0, seen_other = 0;
         for (const CoreDesc *const *p = core_table; *p; p++) {
             const CoreDesc *d = *p;
@@ -220,7 +220,7 @@ int main(int, char **argv)
             }
         }
         printf("T206: walked %d CBM image types, %d others\n", seen_cbm, seen_other);
-        CHECK(seen_cbm >= 2 && seen_other == 0);                    // the walk saw the VIC-20's two image types (.d64, .g64)
+        CHECK(seen_cbm >= 5 && seen_other == 0);                    // the walk saw the VIC-20's five image types (.d64, .g64, .d71, .g71, .d81)
     }
 
     // T184 D3: the WiFi is set in the host. A core keeps no WiFi key of its own (no "WiFi ...", no "Wi-Fi SSID" / "Wi-Fi Password": the host's settings are the store's)
@@ -370,7 +370,7 @@ int main(int, char **argv)
         CHECK(d64 && !strcmp(d64->actions[d64->nactions - 1].label, "Browse Disk") && !strcmp(d64->actions[d64->nactions - 1].op, "menu.browse"));
         int asked = 0;
         for (int i = 0; i < vc20_desc.ntasks; i++) asked += vc20_desc.tasks[i].ask != 0;
-        CHECK_EQ(asked, 4);                                                // Create D64 / G64, Save as D64 / G64
+        CHECK_EQ(asked, 9);                                                // Create D64, G64, D71, G71, D81; Save as D64, G64, D71, G71
         CHECK_STR(vc20_desc.run_op, "vc20.run_prg");
     }
     // golden menu lists

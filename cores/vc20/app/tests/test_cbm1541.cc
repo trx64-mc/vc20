@@ -373,7 +373,7 @@ int main()
         CHECK(r.boot());
         CHECK_EQ(r.io.dm.reg[0], 0);
         CHECK_EQ(r.op("drive.set_power", { in_int("value", 1) }, &res), OPE_OK);
-        CHECK(strstr(res.msg, "no 1541 ROM") != 0);
+        CHECK(strstr(res.msg, "no drive ROM") != 0);
         CHECK_EQ(r.io.dm.reg[0], 0);
         Bytes rom = pattern(5, 32768);
         CHECK_EQ(r.op("drive.put_rom", { in_blob("data", rom.data(), (uint32_t)rom.size()) }), OPE_OK);
@@ -1019,7 +1019,7 @@ int main()
         CHECK_STR(r.image(), "run.g64");
         // a ROM file in the browser: the drive takes it
         r.fs.put("/usb0/games/dos.rom", pattern(11, 32768));
-        CHECK_STR(vc20_desc.filetypes[4].ext, ".rom");
+        CHECK_STR(vc20_desc.filetypes[7].ext, ".rom");
         CHECK_EQ(r.menu.action(".rom", 0, "/usb0/games/dos.rom", &res), OPE_OK);
         CHECK(r.io.dm.rom() == pattern(11, 32768));
         // the media slot's eject is the library's
@@ -1279,7 +1279,9 @@ int main()
         Bytes rom71 = pattern(9, 32768);
         CHECK_EQ(r.op("drive.put_rom1571", { in_blob("data", rom71.data(), (uint32_t)rom71.size()) }), OPE_OK);
         CHECK(d->has_rom(DT_1571));
-        CHECK_EQ(d->type(), (int)DT_1571);                                 // the default once its ROM is there
+        CHECK_EQ(d->type(), (int)DT_1541);                                 // T332 D3: Auto is this machine's 1541
+        CHECK_EQ(r.op("drive.set_model", { in_int("value", DM_1571) }), OPE_OK);
+        CHECK_EQ(d->type(), (int)DT_1571);
         CHECK_EQ(r.io.dm.type_latched & 3, 1);
         CHECK(r.io.dm.rom() == rom71);
         // a .d64 runs in the 1571
@@ -1553,7 +1555,7 @@ int main()
         CHECK(strstr(res.msg, "single sided 1541") != 0);
     }
 
-#ifdef DRV_HAS_drive_wd      // the 1581 tests need the block drive_wd in the driver table (run.sh: cbm1541_wd); the table of the VIC-20's app has none
+#ifdef DRV_HAS_drive_wd      // the block drive_wd of the VIC-20's TOML A (T332)
     // ---- the 1581, on a gateware that can be one ----
     {
         Rig r(true);

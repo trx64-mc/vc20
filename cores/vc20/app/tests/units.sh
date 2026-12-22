@@ -4,7 +4,6 @@
 TESTS_VC20="$ROOT/cores/vc20/app/tests"
 source "$TESTS_VC20/vc20_drv.sh"
 VC20LIB="$ROOT/cores/vc20/app/lib"   # T239.3 V-4: the VIC-20's library lives in its own repository part (cores/vc20/app/lib), not in coreapp/cores
-vc20_drv_dir "$T/vc20wd" wd || { echo "coreapp: the driver table of a VIC-20 drive with the WD177x was not generated" >&2; exit 1; }   # test_cbm1541's 1581 tests (cbm1541_wd)
 vc20_drv_dir "$T/vc20tab" || { echo "coreapp: the VIC-20's driver table was not generated" >&2; exit 1; }   # vc20_regs.h names the registers through it; not $T/vc20, the unit vc20 is built there
 # The VIC-20 is its own app (T239.3 V-4: cores/vc20/app, linked from the SDK package with its own table, no shared table, no other core): its units are built like that app.
 # vc20app CMD...: runs `run` or `control` with the VIC-20's include path (its library, its plain table from its TOML A and the base blocks of its TOML B, no table of the shared app)
@@ -23,13 +22,6 @@ vc20app control drv_unlinked_stops d1541_drive.cc 's/state_ != DS_NONE \&\& stat
 vc20app control drv_unsaved_ignored d1541_drive.cc 's/ \&\& !(state_ != DS_NONE \&\& state_ != DS_CLOSED \&\& unsaved_);/;/' test_cbm1541.cc $VC20
 vc20app control drv_hook_engine engines.cc 's/if (d \&\& d->media_flush \&\& d->media_flush(c, m, sizeof(m)) \&\& !bad++) {/if (false) {/' test_cbm1541.cc $VC20
 vc20app run cbm1541 test_cbm1541.cc $VC20
-# The drive library's 1581 tests (d1541_wd.cc, the block drive_wd) run on the VIC-20's descriptor against a table that is the VIC-20's plus drive_wd (vc20_drv.sh, merge_a as the app's link does it).
-# No shipped app has that table: this is a test of the library, not of an app; the 1581 is tested in the apps of the cores with one (their own units, cores/<id>/app/tests) and in the C128's app against its own table by the unit c128 (a .d81 in drive A).
-t_cbm1541_wd() {
-  local INC_VC20=(-I"$T/vc20wd/drv" "${INC_VC20[@]}")
-  vc20app run cbm1541_wd test_cbm1541.cc $VC20
-}
-t_cbm1541_wd
 # T180 #38: disk images with a FAT long name picked into the drive: the DiskFs finds the image of a long path, the drive keeps the whole name and path. Controls: the container path
 # buffer at 260, the name at 56, the mount path at 260.
 # T104 5.14 Reload core: the label, the check before the cut, the order of the sequence, what the new core is told again

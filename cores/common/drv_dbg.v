@@ -1,13 +1,13 @@
 // Drive A's debug hardware (T21, ARCH-lean-state-access §7.2): one comparator,
-// step and halt, in the drive's clock (cpu_clk, drive_unit.vhd), its registers
+// step and halt, in the drive's clock (cpu_clk, cbm_drive_l2.vhd), its registers
 // in page 3 of our IO block in the C64's clock (trx_sys.v rules).
 //
-// The drive's 6502 reports every cycle it completes (cpu_part_1541's debug
+// The drive's 6502 reports every cycle it completes (mm_drive_cpu's debug
 // stream: trace_valid one clock after the cycle, trace {sync, ATN, DATA, CLK,
 // SYNC (disk), SO, IRQ, read, data, address}; bit 31, the 6502's opcode
 // fetch, comes from tools/patches/gideon/0004). A cycle with bit 31 set ends
 // at an instruction boundary (an interrupt that replaces the fetch is not
-// told apart). The halt gates the drive's ticks (drive_unit's halt) two clocks
+// told apart). The halt gates the drive's ticks (cbm_drive_l2's halt) two clocks
 // after the cycle that stops it, long before its next cycle (1 MHz).
 //
 //   page 3
