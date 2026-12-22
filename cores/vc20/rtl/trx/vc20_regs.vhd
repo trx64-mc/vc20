@@ -19,6 +19,8 @@
 --   0D1 CART_TYPE RW  the cartridge's type, VICE's .crt numbers (1 Mega-Cart ... 10 Minimon); a type not built is an empty slot
 --   0D2 CART_MAP  RW  the plain type (0): which 8 KB blocks of the image show at $2000 (b0), $4000 (b1), $6000 (b2), $A000 (b3); a block's place in the image is fixed: 0, 8 KB, 16 KB, 24 KB
 --   0D4-0D5 CART_MISS R   image cache lines fetched from the DDR2 (bring-up)   0D6-0D7 CART_HOLD R   clocks the machine was held for them, / 256
+--   0D8-0D9 CART_DIRTY_IDX RW  T350 S12: the 4 KB piece of a flash cartridge's image the next command is about (11 bits)
+--   0DA CART_DIRTY_CMD  W b0 test the piece and clear it, b1 clear the "any" flag;  R b0 the piece was marked, b1 any piece was marked since the flag was cleared, b2 the command is not answered yet, b3 the flash is busy (erase, program) or the RAM is being cleared
 --   0A4 STATUS   R    b0 machine in reset, b1 halted, b2 the machine runs NTSC (the standard in force since the last reset)
 --   0A8-0A9 FRAMES    R   frame counter (low 16 bits)
 --   0AC-0AD CPUADDR   R   the CPU's address bus (a sample, read twice to be sure)
@@ -59,6 +61,13 @@ entity vc20_regs is
     cart_map : out std_logic_vector(7 downto 0);
     cart_miss : in  std_logic_vector(15 downto 0);
     cart_hold : in  std_logic_vector(15 downto 0);
+    dirty_idx : out std_logic_vector(10 downto 0);
+    dirty_cmd : out std_logic;
+    dirty_any_clr : out std_logic;
+    dirty_res : in  std_logic;
+    dirty_ack : in  std_logic;
+    dirty_any : in  std_logic;
+    flash_busy : in std_logic;
     ram_ext  : out std_logic_vector(4 downto 0);
     ram_ro   : out std_logic_vector(4 downto 0);
     fb_base  : out std_logic_vector(31 downto 0);
@@ -99,6 +108,8 @@ architecture rtl of vc20_regs is
   constant R_CART_CART_MAP : integer := 16#0D2#;
   constant R_CART_CART_MISS : integer := 16#0D4#;
   constant R_CART_CART_HOLD : integer := 16#0D6#;
+  constant R_CART_DIRTY_IDX : integer := 16#0D8#;
+  constant R_CART_DIRTY_CMD : integer := 16#0DA#;
   constant R_VIDEO_FB_LATEST : integer := 16#0C0#;
   constant R_VIDEO_FRAME_SEQ : integer := 16#0C1#;
   constant R_VIDEO_FB_OVERRUNS : integer := 16#0C2#;
@@ -106,6 +117,9 @@ architecture rtl of vc20_regs is
   constant R_VIDEO_FB_STRIDE : integer := 16#0C8#;
   -- <<< generated
   signal ctrl_r   : std_logic_vector(7 downto 0) := x"00";
+  signal didx_r   : std_logic_vector(10 downto 0) := (others => '0');
+  signal dcmd_t, dany_t : std_logic := '0';
+  signal dst_a, dst_b, dst_q : std_logic_vector(3 downto 0) := (others => '0');
   signal cmap_r, cctl_r, ctyp_r : std_logic_vector(7 downto 0) := x"00";
   signal m_a, m_b, m_q, h_a, h_b, h_q : std_logic_vector(15 downto 0) := (others => '0');
   signal ext_r    : std_logic_vector(4 downto 0) := (others => '0');
@@ -142,6 +156,7 @@ begin
   cart_ctrl <= cctl_r;
   cart_type <= ctyp_r;
   cart_map <= cmap_r;
+  dirty_idx <= didx_r; dirty_cmd <= dcmd_t; dirty_any_clr <= dany_t;
   ram_ext <= ext_r;
   tape_pin <= tpin_r;
   pot_pins <= potp_r;
@@ -165,6 +180,7 @@ begin
       o_a <= fb_over; o_b <= o_a; if o_a = o_b then o_q <= o_b; end if;
       m_a <= cart_miss; m_b <= m_a; if m_a = m_b then m_q <= m_b; end if;
       h_a <= cart_hold; h_b <= h_a; if h_a = h_b then h_q <= h_b; end if;
+      dst_a <= flash_busy & dirty_ack & dirty_any & dirty_res; dst_b <= dst_a; if dst_a = dst_b then dst_q <= dst_b; end if;
       cause <= cause or ev;
       ack_r <= '0';
       if (re = '1' or we = '1') then ack_r <= '1'; end if;
@@ -179,6 +195,9 @@ begin
           when R_CART_CART_CTRL => cctl_r <= wdata;
           when R_CART_CART_TYPE => ctyp_r <= wdata;
           when R_CART_CART_MAP => cmap_r <= wdata;
+          when R_CART_DIRTY_IDX => didx_r(7 downto 0) <= wdata;
+          when R_CART_DIRTY_IDX + 1 => didx_r(10 downto 8) <= wdata(2 downto 0);
+          when R_CART_DIRTY_CMD => if wdata(0) = '1' then dcmd_t <= not dcmd_t; end if; if wdata(1) = '1' then dany_t <= not dany_t; end if;
           when R_MACHINE_RAM_EXT => ext_r <= wdata(4 downto 0);
           when R_TAPE_TAPE_PIN => tpin_r <= wdata;
           when R_POT_POT_PINS => potp_r <= wdata;
@@ -224,6 +243,9 @@ begin
           when R_CART_CART_CTRL => q <= cctl_r;
           when R_CART_CART_TYPE => q <= ctyp_r;
           when R_CART_CART_MAP => q <= cmap_r;
+          when R_CART_DIRTY_IDX => q <= didx_r(7 downto 0);
+          when R_CART_DIRTY_IDX + 1 => q <= "00000" & didx_r(10 downto 8);
+          when R_CART_DIRTY_CMD => q <= "0000" & dst_q(3) & (dcmd_t xor dst_q(2)) & dst_q(1) & dst_q(0);
           when R_CART_CART_MISS => q <= m_q(7 downto 0);
           when R_CART_CART_MISS + 1 => q <= m_q(15 downto 8);
           when R_CART_CART_HOLD => q <= h_q(7 downto 0);

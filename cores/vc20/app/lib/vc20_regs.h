@@ -24,6 +24,8 @@
 #define VC20_CART_PWR   DRV_cart_cart_ctrl_power_cycle_MASK
 #define VC20_CART_TYPE  VC20_OFS(DRV_cart_cart_type_ADDR)         // VICE's .crt type number: 0 plain, 1 Mega-Cart
 #define VC20_CART_MAP   VC20_OFS(DRV_cart_cart_map_ADDR)          // plain: b0 $2000, b1 $4000, b2 $6000, b3 $A000 (8 KB blocks of the image at 0, 8, 16, 24 KB)
+#define VC20_CART_DIRTY_IDX VC20_OFS(DRV_cart_dirty_idx_ADDR)     // T350 S12: the 4 KB piece of a flash image the next command is about (16 bit)
+#define VC20_CART_DIRTY_CMD VC20_OFS(DRV_cart_dirty_cmd_ADDR)     // W b0 test the piece and clear it, b1 clear "any"; R b0 the piece was marked, b1 any piece was marked, b2 the command is open, b3 flash busy
 #define VC20_FB_LATEST  VC20_OFS(DRV_video_fb_latest_ADDR)
 #define VC20_FRAME_SEQ  VC20_OFS(DRV_video_frame_seq_ADDR)
 #define VC20_FB_BASE    VC20_OFS(DRV_video_fb_base_ADDR)

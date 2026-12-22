@@ -266,7 +266,7 @@ name = "cart"
 module = "vc20_regs"
 owner = "core"
 address = 0x101A00D0
-size = 0x08
+size = 0x0C
   [[block.property]]
   name = "cart_ctrl"
   offset = 0x00
@@ -300,6 +300,32 @@ size = 0x08
   offset = 0x06
   width = 16
   dir = "r"
+  [[block.property]]
+  name = "dirty_idx"
+  offset = 0x08
+  width = 16
+  dir = "rw"
+  [[block.property]]
+  name = "dirty_cmd"
+  offset = 0x0A
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "test_clear"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "any_clear"
+    shift = 1
+    bits = 1
+    [[block.property.field]]
+    name = "busy"
+    shift = 2
+    bits = 1
+    [[block.property.field]]
+    name = "flash_busy"
+    shift = 3
+    bits = 1
 
 # 0C0-0CB: the picture's frame buffers. fb_base and fb_stride have the reset values of base_r and stride_r in vc20_regs.vhd
 [[block]]

@@ -6,7 +6,7 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 entity vc20_core is
-  generic (ID_TRX2 : integer := 0; MUT_PIXW : integer := 0);   -- MUT_PIXW: the bench's mutation (vc20_pixw), 0 in every build
+  generic (ID_TRX2 : integer := 0; MUT_PIXW : integer := 0; SPEEDUP : positive := 1);   -- MUT_PIXW: the bench's mutation (vc20_pixw), 0 in every build
   port (
     sys_clk    : in  std_logic;                     -- the machine (the host's C64 clock, 31.5278 MHz PAL)
     sys_rst    : in  std_logic;
@@ -97,6 +97,9 @@ entity vc20_core is
     c_rdy      : in  std_logic := '1';
     c_rd_data  : in  std_logic_vector(127 downto 0) := (others => '0');
     c_rd_valid : in  std_logic := '0';
+    c_wdf_data : out std_logic_vector(127 downto 0);
+    c_wdf_mask : out std_logic_vector(15 downto 0);
+    c_wdf_wren : out std_logic;
 
     -- the cassette port (T214): the pins' levels in (any clock), the machine's motor and write lines and the app's pin register out (sys_clk)
     tp_read_pin  : in  std_logic := '1';
@@ -177,6 +180,8 @@ architecture rtl of vc20_core is
   signal k_rom, k_ram, k_ramwr, k_nv : std_logic;
   signal k_byte                 : std_logic_vector(7 downto 0);
   signal k_miss, k_hold         : std_logic_vector(15 downto 0);
+  signal d_idx                  : std_logic_vector(10 downto 0);
+  signal d_cmd, d_any_clr, d_res, d_ack, d_any, d_busy : std_logic;
   attribute ASYNC_REG of cc_s1, cc_s2, ct_s1, ct_s2, cm_s1, cm_s2 : signal is "TRUE";
   attribute ASYNC_REG of ft_s   : signal is "TRUE";
 begin
@@ -345,6 +350,7 @@ begin
     );
 
   cartslot : entity work.vc20_cart
+    generic map (SPEEDUP => SPEEDUP)
     port map (clk => sys_clk, cart_en => cc_s2(0), cart_type => ct_s2, cart_map => cm_s2, pwr_clr => pwr_clr,
               btn_rst_n => not (sys_rst or reset_req or ctrl_s2(0)), cena => x_cena,
               bus_addr => x_addr, bus_wr_n => x_cwr_n, bus_data => x_data,
@@ -352,7 +358,8 @@ begin
               ram3k => cart_ram3k, act => cart_act, rom => k_rom, rom_byte => k_byte, ram => k_ram, ramwr => k_ramwr, nv => k_nv,
               soft_reset => mc_soft, hold => cart_hold, st_miss => k_miss, st_hold => k_hold,
               ui_clk => ui_clk, ui_rst => ui_rst, c_addr => c_addr, c_cmd => c_cmd, c_en => c_en, c_rdy => c_rdy,
-              c_rd_data => c_rd_data, c_rd_valid => c_rd_valid);
+              c_rd_data => c_rd_data, c_rd_valid => c_rd_valid, c_wdf_data => c_wdf_data, c_wdf_mask => c_wdf_mask, c_wdf_wren => c_wdf_wren,
+              dirty_idx => d_idx, dirty_cmd => d_cmd, dirty_any_clr => d_any_clr, dirty_res => d_res, dirty_ack => d_ack, dirty_any => d_any, flash_busy => d_busy);
 
   iec_atn_o  <= atn_o;
   iec_clk_o  <= clk_o;
@@ -410,7 +417,7 @@ begin
               rdata => cw_rdata, ack => cw_ack, irq => cw_irq, build => build, ddr_cal => ddr_cal,
               px_we => px_we, px_re => px_re, px_rdata => px_rdata,
               ev_vsync => px_ev_vsync, ev_flip => px_ev_flip, ev_frame => ev_frame,
-              ctrl => ctrl, cart_ctrl => cart_ctrl, cart_type => cart_type, cart_map => cart_map, cart_miss => k_miss, cart_hold => k_hold, tape_pin => tpin, pot_pins => pot_pins, system => sysr, ram_ext => ext, ram_ro => ro, fb_base => fb_base, fb_stride => fb_stride,
+              ctrl => ctrl, cart_ctrl => cart_ctrl, cart_type => cart_type, cart_map => cart_map, cart_miss => k_miss, cart_hold => k_hold, dirty_idx => d_idx, dirty_cmd => d_cmd, dirty_any_clr => d_any_clr, dirty_res => d_res, dirty_ack => d_ack, dirty_any => d_any, flash_busy => d_busy, tape_pin => tpin, pot_pins => pot_pins, system => sysr, ram_ext => ext, ram_ro => ro, fb_base => fb_base, fb_stride => fb_stride,
               status => status, frames => std_logic_vector(frames), cpuaddr => caddr,
               fb_latest => fb_latest, fb_seq => fb_seq, fb_over => fb_over);
   -- CA2 low = motor on (the C64's P5 convention); registered and driven in layer2_vc20.v

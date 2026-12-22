@@ -345,6 +345,7 @@ module layer2_vc20 #(
         .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask),
         .e_wdf_wren(e_wdf_wren),
         .c_addr(c_addr[26:0]), .c_cmd(c_cmd), .c_en(c_en), .c_rdy(c_rdy), .c_rd_data(c_rd_data), .c_rd_valid(c_rd_valid),
+        .c_wdf_data(c_wdf_data), .c_wdf_mask(c_wdf_mask), .c_wdf_wren(c_wdf_wren),
         .tp_read_pin(c2n_read_i), .tp_sense_pin(c2n_sense_i), .tp_motor_on(tp_motor_on), .tp_write(tp_write), .tp_pin(tp_pin),
         .pot_x(pot_x), .pot_y(pot_y), .pot_cyc(pot_cyc), .pot_pins(pot_pins)
     );
@@ -380,9 +381,6 @@ module layer2_vc20 #(
     assign ap_req = 'd0;
     assign ap_wdata = 'd0;
     assign c64_ce = 1'b1;
-    assign c_wdf_data = 'd0;
-    assign c_wdf_mask = 'd0;
-    assign c_wdf_wren = 'd0;
     assign cart_active = 'd0;
     assign cram_rdata = 'd0;
     assign d7ff_data = 'd0;
