@@ -8,6 +8,7 @@
 // this version cannot run: the loader of a .crt says which one it is and stops before it touches anything.
 #include "vc20_cart.h"
 #include "vc20_regs.h"
+#include "vc20_flash.h"
 #include "boot.h"
 #include "cbm1541.h"
 #include "corefolder.h"
@@ -93,7 +94,7 @@ bool cart_mega_fits(uint64_t size) { return size > 32768 + 2 && size <= 0x200000
 // ---- the file ----------------------------------------------------------------------------------------------------------------------------------------------
 static uint8_t g_raw[32768 + 2];          // the file's data (a plain image), and the stream buffer of the Mega-Cart's image
 static uint8_t g_lay[32768];              // the plain image as the DDR2 holds it
-static uint32_t g_bank_at[256];           // a Mega-Cart .crt: where the data of each bank is in the file
+static uint32_t g_bank_at[FL_MAX_CHIPS];  // a .crt: where the data of each packet CHIP is in the file
 
 struct CartKind;
 struct CartPlan {
@@ -102,6 +103,7 @@ struct CartPlan {
     int form;                             // plain: the form
     int cand[16];                         // the choice when the file does not say: the index of a plain form, or 100 + the number of a type
     int ncand;
+    bool um512;                           // UltiMem with 512 KB (CART_MAP b0)
 };
 struct CartIn {
     CoreCtx *c;
@@ -112,6 +114,7 @@ struct CartIn {
     const char *path;
     int form;                             // a form the person picked (or the stored mount names): an index of cart_forms, or 100 + a type's number; -1 none
     bool ask;                             // "Insert cartridge as": a raw file with more than one possible reading is asked about
+    bool ro;                              // "Insert cartridge read only": what the machine programs into a flash cartridge is not written into the file
     char *msg;
     int msglen;
 };
@@ -119,6 +122,7 @@ struct CartKind {
     uint8_t id;                           // VICE's .crt type, also CART_TYPE
     const char *name;
     bool battery;                         // has the 8 KB battery memory
+    bool flash;                           // a flash cartridge: what the machine programs is written back into the image file (vc20_flash.cc)
     bool (*raw_fits)(uint64_t size);      // a raw image of this size is this type
     int (*plan)(CartIn &in, CartPlan &pl);   // reads the file, decides: 0 it is, 1 it is not (the reason in in.msg), 2 the person has to choose (pl.cand)
     int (*load)(CartIn &in, CartPlan &pl);   // the image into the DDR2: 0, or 1 and the reason
@@ -249,7 +253,7 @@ static int plain_plan(CartIn &in, CartPlan &pl)
     PlainPick pk;
     int rc = cart_plain_classify(in.size, addr, dot ? dot : "", &pk);
     if (rc == CL_SIZE) {
-        snprintf(in.msg, (size_t)in.msglen, "This file is %u bytes. A cartridge is 2, 4, 8, 16 or 32 KB, or up to 2 MB for the Mega-Cart.", fs_size32(in.size));
+        snprintf(in.msg, (size_t)in.msglen, "This file is %u bytes. A cartridge is 2, 4, 8, 16 or 32 KB, a Mega-Cart up to 2 MB, a flash cartridge 512 KB, 4 MB or 8 MB.", fs_size32(in.size));
         return 1;
     }
     if (in.form >= 0) {                                                     // the person has said where: it has to be a place for a file of this size
@@ -418,20 +422,144 @@ static int rom_load(CartIn &in, CartPlan &pl)
     return 0;
 }
 
+// ---- the flash cartridges: Final Expansion 3, Vic Flash Plugin, UltiMem --------------------------------------------------------------------------------------
+// The flash chip is the image: it lies at +0 of the DDR2 window, 512 KB, 4 MB or 8 MB. A .crt has a packet CHIP of 8 KB for each 8 KB of it (64, 512, 1024), in this order (VICE's
+// *_crt_attach read them in turn and look at the size only). A raw file is the flash as it is; the Final Expansion takes a smaller one as VICE does (a file below 32 KB at the end of the
+// first 32 KB, 4 KB aligned; a larger one from +0, the rest erased). UltiMem comes with 512 KB or 8 MB; VICE also knows 16 MB, which this core does not have.
+static bool fits_fe3(uint64_t size) { return size >= 0x1000 && size <= 0x80000 && (size & 0xFFF) == 0; }
+static bool fits_vfp(uint64_t size) { return size == 0x400000; }
+static bool fits_um(uint64_t size) { return size == 0x80000 || size == 0x800000; }
+
+static int flash_plan(CartIn &in, CartPlan &pl)
+{
+    FlashImg &im = *fl_next();
+    memset(&im, 0, sizeof(im));
+    im.type = pl.kind->id;
+    im.file_size = in.size;
+    im.crt = in.crt;
+    pl.map = 0;
+    pl.form = -1;
+    uint32_t total = pl.kind->id == 5 ? 0x80000u : pl.kind->id == 3 ? 0x400000u : 0u;
+    if (!in.crt) {
+        if (in.size == 0x1000000 && pl.kind->id == 4) {
+            snprintf(in.msg, (size_t)in.msglen, "This UltiMem image is 16 MB. This core has UltiMem with 512 KB or 8 MB.");
+            return 1;
+        }
+        if (!pl.kind->raw_fits(in.size)) {
+            snprintf(in.msg, (size_t)in.msglen, "This file is %u bytes. A %s image is %s.", fs_size32(in.size), pl.kind->name,
+                     pl.kind->id == 5 ? "512 KB, or a smaller file of whole 4 KB blocks" : pl.kind->id == 3 ? "4 MB" : "512 KB or 8 MB");
+            return 1;
+        }
+        if (!total) {
+            total = (uint32_t)in.size;
+        }
+        im.raw_off = (pl.kind->id == 5 && in.size < 0x8000) ? 0x8000u - (uint32_t)in.size : 0;
+    } else {
+        uint64_t pos = in.chips_at;
+        Chip ch;
+        uint32_t n = 0;
+        int more;
+        while (n < 2049 && (more = chip_next(in, &pos, &ch)) > 0) {
+            if (ch.size != 0x2000) {
+                snprintf(in.msg, (size_t)in.msglen, "A %s has ROMs of 8 KB. ROM %u of this file is %u bytes.", pl.kind->name, (unsigned)n + 1, ch.size);
+                return 1;
+            }
+            if (n < FL_MAX_CHIPS) {
+                g_bank_at[n] = (uint32_t)ch.data;
+            }
+            n++;
+        }
+        if (more < 0) {
+            snprintf(in.msg, (size_t)in.msglen, "This cartridge file is cut off or broken in its ROM number %u.", (unsigned)n + 1);
+            return 1;
+        }
+        if (pl.kind->id == 4 && n >= 2048) {
+            snprintf(in.msg, (size_t)in.msglen, "This UltiMem image is 16 MB. This core has UltiMem with 512 KB or 8 MB.");
+            return 1;
+        }
+        if (pl.kind->id == 4 ? (n != 64 && n != 1024) : n < total / 0x2000) {
+            if (pl.kind->id == 4) {
+                snprintf(in.msg, (size_t)in.msglen, "This UltiMem file has %u ROMs of 8 KB. An UltiMem has 64 (512 KB) or 1024 (8 MB).", (unsigned)n);
+            } else {
+                snprintf(in.msg, (size_t)in.msglen, "This %s file has %u of %u ROMs of 8 KB. It is %s.", pl.kind->name, (unsigned)n, (unsigned)(total / 0x2000), "not complete");
+            }
+            return 1;
+        }
+        if (pl.kind->id != 4) {
+            n = total / 0x2000;                                               // VICE reads the packets it needs and leaves the rest
+        }
+        total = n * 0x2000;
+        im.nchips = n;
+        memcpy(im.chip_at, g_bank_at, sizeof(uint32_t) * n);
+        uint8_t h[64];
+        if (!in.f->read(0, h, sizeof(h))) {
+            return fail_read(in);
+        }
+        uint32_t hlen = be32(h + 0x10);
+        uint32_t crc = 0;
+        for (uint32_t o = 0; o < hlen; o += sizeof(h)) {
+            uint32_t k = hlen - o < sizeof(h) ? hlen - o : (uint32_t)sizeof(h);
+            if (!in.f->read(o, h, k)) {
+                return fail_read(in);
+            }
+            crc = fl_crc32(crc, h, k);
+        }
+        for (uint32_t i = 0; i < n; i++) {
+            if (!in.f->read(g_bank_at[i] - 16u, h, 16)) {
+                return fail_read(in);
+            }
+            crc = fl_crc32(crc, h, 16);
+        }
+        im.frame_crc = crc;
+    }
+    im.pieces = total / FL_PIECE;
+    pl.um512 = pl.kind->id == 4 && total == 0x80000;
+    pl.map = pl.um512 ? 1 : 0;
+    return 0;
+}
+
+static int flash_load(CartIn &in, CartPlan &)
+{
+    FlashImg &im = *fl_next();
+    CoreIo *io = in.c->io;
+    uint32_t total = im.pieces * FL_PIECE;
+    for (uint32_t o = 0; o < total; o += 32768) {
+        if (in.crt) {
+            for (uint32_t k = 0; k < 4; k++) {
+                if (!in.f->read(im.chip_at[o / 0x2000 + k], g_raw + k * 0x2000, 0x2000)) {
+                    return fail_read(in);
+                }
+            }
+        } else {
+            memset(g_raw, 0xFF, 32768);                                       // erased where the file has nothing
+            uint64_t lo = o > im.raw_off ? o : im.raw_off, hi = (uint64_t)im.raw_off + im.file_size;
+            if (hi > o + 32768) {
+                hi = o + 32768;
+            }
+            if (lo < hi && !in.f->read(lo - im.raw_off, g_raw + (lo - o), (uint32_t)(hi - lo))) {
+                return fail_read(in);
+            }
+        }
+        fl_note_load(im, o, g_raw, 32768);
+        io->ddr_write(o, g_raw, 32768);
+    }
+    return 0;
+}
+
 // ---- the table -----------------------------------------------------------------------------------------------------------------------------------------------
 // The types of VICE's cartridge.h (CARTRIDGE_VIC20_*, "the following must match the CRT IDs"). A row with no `plan` is a cartridge this version cannot run.
 static const CartKind kinds[] = {
-    {  0, "Plain cartridge",   false, plain_raw_fits, plain_plan, plain_load },
-    {  1, "Mega-Cart",         true,  cart_mega_fits, mega_plan,  mega_load },
-    {  2, "Behr Bonz",         false, fits_behr, rom_plan, rom_load },
-    {  3, "Vic Flash Plugin",  false, 0, 0, 0 },
-    {  4, "UltiMem",           false, 0, 0, 0 },
-    {  5, "Final Expansion 3", false, 0, 0, 0 },
-    {  6, "Rabbit Tape",       false, fits_2k, rom_plan, rom_load },
-    {  7, "Super Expander",    false, fits_4k, rom_plan, rom_load },
-    {  8, "Mikro Assembler",   false, fits_8k, rom_plan, rom_load },
-    {  9, "Write Now",         false, fits_8k, rom_plan, rom_load },
-    { 10, "Minimon",           false, fits_2k, rom_plan, rom_load },
+    {  0, "Plain cartridge",   false, false, plain_raw_fits, plain_plan, plain_load },
+    {  1, "Mega-Cart",         true,  false, cart_mega_fits, mega_plan,  mega_load },
+    {  2, "Behr Bonz",         false, false, fits_behr, rom_plan, rom_load },
+    {  3, "Vic Flash Plugin",  false, true,  fits_vfp, flash_plan, flash_load },
+    {  4, "UltiMem",           false, true,  fits_um, flash_plan, flash_load },
+    {  5, "Final Expansion 3", false, true,  fits_fe3, flash_plan, flash_load },
+    {  6, "Rabbit Tape",       false, false, fits_2k, rom_plan, rom_load },
+    {  7, "Super Expander",    false, false, fits_4k, rom_plan, rom_load },
+    {  8, "Mikro Assembler",   false, false, fits_8k, rom_plan, rom_load },
+    {  9, "Write Now",         false, false, fits_8k, rom_plan, rom_load },
+    { 10, "Minimon",           false, false, fits_2k, rom_plan, rom_load },
 };
 static const CartKind *find_kind(uint32_t id)
 {
@@ -518,7 +646,11 @@ static int plan_file(CartIn &in, CartPlan &pl)
             return kinds[i].plan(in, pl);
         }
     }
-    snprintf(in.msg, (size_t)in.msglen, "This file is %u bytes. A cartridge is 2, 4, 8, 16 or 32 KB, or up to 2 MB for the Mega-Cart.", fs_size32(in.size));
+    if (in.size == 0x1000000) {
+        snprintf(in.msg, (size_t)in.msglen, "This UltiMem image is 16 MB. This core has UltiMem with 512 KB or 8 MB.");
+        return 1;
+    }
+    snprintf(in.msg, (size_t)in.msglen, "This file is %u bytes. A cartridge is 2, 4, 8, 16 or 32 KB, a Mega-Cart up to 2 MB, a flash cartridge 512 KB, 4 MB or 8 MB.", fs_size32(in.size));
     return 1;
 }
 
@@ -628,6 +760,9 @@ static uint8_t g_cur[CART_NV_BYTES];                                        // t
 static int cart_flush(CoreCtx *c, char *msg, int msglen)
 {
     CartState *st = vc20_cart_state(c);
+    if (st->in && fl_flush(c, msg, msglen)) {                               // a flash cartridge's changes: the image file, through the journal
+        return 1;
+    }
     if (!st->in || !st->nv_on || !st->nv_ok) {
         return 0;
     }
@@ -680,7 +815,9 @@ static void forget(CartState *st)
     st->spec[0] = 0;
     st->nv_on = st->nv_ok = st->nv_told = false;
     st->nv_path[0] = 0;
+    st->ro = false;
     memset(st->shadow, 0, sizeof(st->shadow));
+    fl_forget();
 }
 
 // The machine starts over with (or without) the cartridge, unless the caller holds it and lets it go itself (the stored mounts at the start)
@@ -715,7 +852,7 @@ static void rows_of(CartState *st, const CartPlan &pl)
 }
 
 // 0 inserted, 1 refused (msg), 2 the person is asked where it sits (st->places, st->ask_path)
-static int cart_insert(CoreCtx *c, const char *path, int form, bool ask, char *msg, int msglen)
+static int cart_insert(CoreCtx *c, const char *path, int form, bool ask, bool ro, char *msg, int msglen)
 {
     CartState *st = vc20_cart_state(c);
     FileGuard g = { c, c->fs->open(path, false) };
@@ -723,7 +860,7 @@ static int cart_insert(CoreCtx *c, const char *path, int form, bool ask, char *m
         snprintf(msg, (size_t)msglen, "Cannot open %s. Is the medium still there?", path);
         return 1;
     }
-    CartIn in = { c, g.f, g.f->size(), false, 0, path, form, ask, msg, msglen };
+    CartIn in = { c, g.f, g.f->size(), false, 0, path, form, ask, ro, msg, msglen };
     CartPlan pl;
     memset(&pl, 0, sizeof(pl));
     int rc = plan_file(in, pl);                                            // nothing of the slot is touched until the file is known to be one
@@ -735,8 +872,22 @@ static int cart_insert(CoreCtx *c, const char *path, int form, bool ask, char *m
     if (rc) {
         return 1;
     }
-    if (st->in && cart_flush(c, msg, msglen)) {                            // the old cartridge's battery memory is in its file before anything of it goes
+    if (st->in && cart_flush(c, msg, msglen)) {                            // the old cartridge's battery memory and flash changes are in their files before anything of it goes
         return 1;
+    }
+    bool image_ro = ro;
+    if (pl.kind->flash) {                                                   // changes saved for this image go into it before it is read; the file is not open meanwhile
+        c->fs->close(g.f);
+        g.f = 0;
+        if (fl_insert_recover(c, path, ro, &image_ro, msg, msglen)) {
+            return 1;
+        }
+        g.f = c->fs->open(path, false);
+        if (!g.f) {
+            snprintf(msg, (size_t)msglen, "Cannot open %s. Is the medium still there?", path);
+            return 1;
+        }
+        in.f = g.f;
     }
     MediaLoading loading(c);
     if (!c->media_restoring) {
@@ -761,10 +912,14 @@ static int cart_insert(CoreCtx *c, const char *path, int form, bool ask, char *m
     fs_short_name(st->name, sizeof(st->name), base_name(path));
     snprintf(st->path, sizeof(st->path), "%s", path);
     st->nv_on = pl.kind->battery;
+    st->ro = ro;
     c->io->wr(VC20_CART_TYPE, st->type);
     c->io->wr(VC20_CART_MAP, st->map);
     c->io->wr(VC20_CART_CTRL, VC20_CART_PRESENT);
     st->in = true;
+    if (pl.kind->flash) {
+        fl_commit(c, path, image_ro);
+    }
     nv_open(c, st);
     st->nv_check_ms = c->io->now_ms();
     mount_notify(c, 1);
@@ -793,23 +948,32 @@ static int cart_eject(CoreCtx *c, char *msg, int msglen)
 }
 
 // The form a stored mount names: "form13 /usb0/x.rom"
-static int spec_split(const char *spec, const char **path)
+static int spec_split(const char *spec, const char **path, bool *ro)
 {
     int form = -1;
+    *ro = false;
     if (!strncmp(spec, "form", 4) && spec[4] >= '0' && spec[4] <= '9') {
         form = (int)strtol(spec + 4, 0, 10);
         const char *sp = strchr(spec, ' ');
         spec = sp ? sp + 1 : spec + strlen(spec);
     }
+    if (!strncmp(spec, "ro ", 3)) {                                         // "ro /usb0/x.crt": inserted read only
+        *ro = true;
+        spec += 3;
+    }
     *path = spec;
     return form;
 }
 
-static int insert_checked(CoreCtx *c, const char *spec, char *msg, int msglen, bool menu, bool ask = false)
+static int insert_checked(CoreCtx *c, const char *spec, char *msg, int msglen, bool menu, bool ask = false, bool ro_now = false)
 {
     const char *path;
-    int form = spec_split(spec, &path);
-    int rc = cart_insert(c, path, form, ask, msg, msglen);
+    bool ro;
+    int form = spec_split(spec, &path, &ro);
+    ro = ro || ro_now;
+    CartState *st0 = vc20_cart_state(c);
+    st0->ask_ro = ro;
+    int rc = cart_insert(c, path, form, ask, ro, msg, msglen);
     if (rc != 2) {
         return rc;
     }
@@ -830,6 +994,8 @@ static const ArgSpec place_args[] = { ARG_INT("phase", 0, 100), ARG_STRING("answ
 static int op_cart_load(CoreCtx *c, const OpArgs &a, OpOut &o) { return insert_checked(c, a.s(0), o.msg, o.msglen, true) ? OPE_FAILED : OPE_OK; }
 // "Insert cartridge as": a raw file that can be more than one thing (a plain ROM at several places, a Rabbit, a Super Expander, ...) is asked about
 static int op_cart_load_as(CoreCtx *c, const OpArgs &a, OpOut &o) { return insert_checked(c, a.s(0), o.msg, o.msglen, true, true) ? OPE_FAILED : OPE_OK; }
+// "Insert cartridge read only": what the machine programs into a flash cartridge is not written into the file
+static int op_cart_load_ro(CoreCtx *c, const OpArgs &a, OpOut &o) { return insert_checked(c, a.s(0), o.msg, o.msglen, true, false, true) ? OPE_FAILED : OPE_OK; }
 
 // The answer of the list: the form the person chose for the file asked about
 static int op_cart_place(CoreCtx *c, const OpArgs &a, OpOut &o)
@@ -847,7 +1013,7 @@ static int op_cart_place(CoreCtx *c, const OpArgs &a, OpOut &o)
         snprintf(o.msg, o.msglen, "That is not a place for a cartridge.");
         return OPE_FAILED;
     }
-    return cart_insert(c, path, form, false, o.msg, o.msglen) ? OPE_FAILED : OPE_OK;
+    return cart_insert(c, path, form, false, st->ask_ro, o.msg, o.msglen) ? OPE_FAILED : OPE_OK;
 }
 static int op_cart_eject(CoreCtx *c, const OpArgs &, OpOut &o) { return cart_eject(c, o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
 
@@ -873,6 +1039,7 @@ void vc20_cart_register(OpRegistry &r)
 {
     r.add_op("vc20.cart_load", path_arg, 1, op_cart_load);
     r.add_op("vc20.cart_load_as", path_arg, 1, op_cart_load_as);
+    r.add_op("vc20.cart_load_ro", path_arg, 1, op_cart_load_ro);
     r.add_op("vc20.cart_place", place_args, 2, op_cart_place);
     r.add_op("vc20.cart_eject", 0, 0, op_cart_eject);
     r.add_op("machine.after_roms", 0, 0, op_after_roms);
@@ -894,6 +1061,9 @@ int vc20_cart_cold_start(CoreCtx *c, char *, int)
 static bool cart_pending(CoreCtx *c)
 {
     CartState *st = vc20_cart_state(c);
+    if (st->in && fl_pending(c)) {
+        return true;
+    }
     if (!st->in || !st->nv_on || !st->nv_ok) {
         return false;
     }
@@ -917,6 +1087,9 @@ int vc20_media_flush(CoreCtx *c, char *msg, int msglen)
 void vc20_cart_poll(CoreCtx *c)
 {
     CartState *st = vc20_cart_state(c);
+    if (st->in) {
+        fl_poll(c);
+    }
     if (!st->in || !st->nv_on || !st->nv_ok) {
         return;
     }
@@ -940,8 +1113,12 @@ static const char *slot_spec(CoreCtx *c, int i)
     if (!st->in || !st->path[0]) {
         return 0;
     }
-    if (st->form >= 0) {                                                   // what the person chose is part of what is in the slot
-        snprintf(st->spec, sizeof(st->spec), "form%d %s", st->form, st->path);
+    if (st->form >= 0 || st->ro) {                                         // what the person chose is part of what is in the slot
+        char form[16] = "";
+        if (st->form >= 0) {
+            snprintf(form, sizeof(form), "form%d ", st->form);
+        }
+        snprintf(st->spec, sizeof(st->spec), "%s%s%s", form, st->ro ? "ro " : "", st->path);
         return st->spec;
     }
     return st->path;
