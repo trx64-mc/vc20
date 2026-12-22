@@ -329,6 +329,8 @@ begin
       end if;
       if v = x"01" then                 -- the reset key
         reset_req <= '1'; wait for 2 us; reset_req <= '0'; wait for 600 us;
+        q := 0; dmaread(16#02FC#, v);
+        while v /= x"00" and q < 4000 loop wait for 50 us; dmaread(16#02FC#, v); q := q + 1; end loop;     -- the program has started again
       elsif v = x"03" then              -- the cartridge out and in, the RAM windows cleared by the app
         reset_req <= '1';
         cwwrite(16#0D0#, 0); cwwrite(16#0D0#, 3); wait for 1 us; cwwrite(16#0D0#, 1);
@@ -336,6 +338,8 @@ begin
           clear_range(16#2000#, 16#7FFF#); clear_range(16#A000#, 16#BFFF#); clear_range(16#0400#, 16#0FFF#); clear_range(16#9800#, 16#9FFF#);
         end if;
         wait for 2 us; reset_req <= '0'; wait for 600 us;
+        q := 0; dmaread(16#02FC#, v);
+        while v /= x"00" and q < 4000 loop wait for 50 us; dmaread(16#02FC#, v); q := q + 1; end loop;     -- the RAM is cleared (the machine is held for it) and the program has started again
       elsif v = x"02" then
         exit;
       elsif unsigned(v) >= 16 then      -- an op: done, then the program is let go

@@ -246,7 +246,8 @@ begin
   begin
     if rising_edge(clk) then
       if cm_hold = '1' or clr_hold = '1' then n := n + 1; else n := 0; end if;
-      assert n /= 1300000 report "FAIL: the machine has been held for 20 ms" severity error;
+      assert n /= 1300000 report "FAIL: the machine has been held for 20 ms (cache " & std_logic'image(cm_hold) & ", clear " & std_logic'image(clr_pend) & std_logic'image(clr_act) & ", chip " & std_logic'image(fl_busy_s) &
+                                  ", fill " & std_logic'image(fill_busy) & ", idle " & std_logic'image(cm_idle) & ", posted " & std_logic'image(cm_wbusy) & ")" severity error;
     end if;
   end process;
   -- synthesis translate_on
