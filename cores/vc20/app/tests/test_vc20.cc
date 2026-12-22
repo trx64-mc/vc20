@@ -1125,11 +1125,11 @@ int main()
         bad("big.bin", cimg(0x200000 + 8192, 1), ".bin", "bytes", 0);
         bad("mid.bin", cimg(0x20000 + 4096, 1), ".bin", "bytes", 0);                      // not a whole number of 8 KB banks
         // the types of VICE's table that this version cannot run: one line, which cartridge it is
-        const char *names[] = { "Behr Bonz", "Vic Flash Plugin", "UltiMem", "Final Expansion 3", "Rabbit Tape", "Super Expander", "Mikro Assembler", "Write Now", "Minimon" };
-        for (int t = 2; t <= 10; t++) {
+        const char *names[] = { "Vic Flash Plugin", "UltiMem", "Final Expansion 3" };
+        for (int t = 3; t <= 5; t++) {
             char nm[32];
             snprintf(nm, sizeof(nm), "type%d.crt", t);
-            bad(nm, crt_file(t, { { 0, 0xA000, cimg(8192, 1) } }), ".crt", names[t - 2], "cannot run it yet");
+            bad(nm, crt_file(t, { { 0, 0xA000, cimg(8192, 1) } }), ".crt", names[t - 3], "cannot run it yet");
         }
         bad("unknown.crt", crt_file(77, { { 0, 0xA000, cimg(8192, 1) } }), ".crt", "type 77", "does not know");
         bad("c64.crt", crt_file(0, { { 0, 0x8000, cimg(8192, 1) } }, "C64 CARTRIDGE   "), ".crt", "C64 cartridge file", "not a VIC-20 one");
@@ -1154,6 +1154,99 @@ int main()
         CHECK_EQ(vc20_desc.mount_slots->mount(&r.c, 1, "/usb0/carts/missing.bin", res.msg, (int)sizeof(res.msg)), 1);
         CHECK(strstr(res.msg, "Cannot open") != 0 && strstr(res.msg, "missing.bin") != 0);
         CHECK_STR(ops_state(&r.c, "vc20.cartridge"), "ok.a0");
+    }
+
+    // ---- T350 S10: the ROM types (Behr Bonz, Rabbit Tape, Super Expander, Mikro Assembler, Write Now, Minimon), each from its .crt and from its raw file
+    {
+        struct RomT { int type; const char *name; int nchips, chip; };
+        static const RomT rts[] = { { 2, "Behr Bonz", 256, 8192 }, { 6, "Rabbit Tape", 1, 2048 }, { 7, "Super Expander", 1, 4096 },
+                                    { 8, "Mikro Assembler", 2, 4096 }, { 9, "Write Now", 1, 8192 }, { 10, "Minimon", 1, 2048 } };
+        for (const RomT &t : rts) {
+            Rig &r = *cart_rig();
+            char msg[240];
+            std::vector<ChipSpec> chips;
+            Bytes want;
+            for (int i = 0; i < t.nchips; i++) {
+                Bytes d = cimg((size_t)t.chip, (uint32_t)(t.type * 31 + i));
+                chips.push_back({ t.nchips > 1 ? 255 - i : 0, 0xA000, d });             // the bank numbers and load addresses of the packets are not looked at (VICE)
+                want.insert(want.end(), d.begin(), d.end());
+            }
+            // the .crt: the type from the header, the packets in the order they come in, the windows of an earlier cartridge cleared
+            r.fs.put("/usb0/carts/t.crt", crt_file(t.type, chips));
+            dirty_windows(r);
+            CHECK_EQ(r.menu.action(".crt", 0, "/usb0/carts/t.crt", &res), OPE_OK);
+            CHECK_EQ(r.io.regs[T20_CART_TYPE], t.type);
+            CHECK_EQ(r.io.regs[T20_CART_CTRL], 1);
+            CHECK_EQ(r.io.regs[T20_CART_MAP], 0);
+            CHECK(same_at(r, 0, want.data(), want.size()));
+            CHECK(windows_clear(r));
+            CHECK_STR(ops_state(&r.c, "vc20.cartridge"), "t.crt");
+            CHECK_STR(vc20_desc.mount_slots->spec(&r.c, 1), "/usb0/carts/t.crt");
+            CHECK(!vc20_media_pending(&r.c));
+            CHECK_EQ(ops_call(&r.c, "vc20.cart_eject", 0, 0, &res), OPE_OK);
+            CHECK_EQ(r.io.regs[T20_CART_CTRL], 0);
+            // a ROM of the wrong size in the packets, a packet missing: one line that names the cartridge, the slot stays empty
+            std::vector<ChipSpec> wrong = chips;
+            wrong[0].data.resize((size_t)t.chip / 2);
+            r.fs.put("/usb0/carts/w.crt", crt_file(t.type, wrong));
+            CHECK_EQ(r.menu.action(".crt", 0, "/usb0/carts/w.crt", &res), OPE_FAILED);
+            CHECK(strstr(res.msg, t.name) != 0 && strstr(res.msg, "bytes") != 0);
+            if (t.nchips > 1) {
+                std::vector<ChipSpec> less(chips.begin(), chips.end() - 1);
+                r.fs.put("/usb0/carts/l.crt", crt_file(t.type, less));
+                CHECK_EQ(r.menu.action(".crt", 0, "/usb0/carts/l.crt", &res), OPE_FAILED);
+                CHECK(strstr(res.msg, t.name) != 0 && strstr(res.msg, "ROMs") != 0);
+            }
+            CHECK(ops_state(&r.c, "vc20.cartridge") == 0);
+            // the raw file: the same size as a plain ROM or the Mega-Cart, so "Insert cartridge" takes that, "Insert cartridge as..." asks and the answer names the type
+            r.fs.put("/usb0/carts/t.bin", want);
+            r.c.menu_op = 1;
+            int arc = r.menu.action(".bin", 1, "/usb0/carts/t.bin", &res);
+            if (arc != OPE_OK) printf("type %d: rc %d \"%s\"\n", t.type, arc, res.msg);
+            CHECK_EQ(arc, OPE_OK);
+            r.c.menu_op = 0;
+            CHECK_EQ(r.c.want_prompt.kind, 3);
+            CHECK(strstr(ops_state(&r.c, "vc20.cart_places"), t.name) != 0);
+            CHECK(ops_state(&r.c, "vc20.cartridge") == 0);                               // nothing is in before the answer
+            char ansv[8];
+            snprintf(ansv, sizeof(ansv), "%d", 100 + t.type);
+            OpIn ans[2] = { in_int("phase", 0), in_str("answer", ansv) };
+            dirty_windows(r);
+            CHECK_EQ(ops_call(&r.c, "vc20.cart_place", ans, 2, &res), OPE_OK);
+            CHECK_EQ(r.io.regs[T20_CART_TYPE], t.type);
+            CHECK(same_at(r, 0, want.data(), want.size()));
+            CHECK(windows_clear(r));
+            char want_spec[80];
+            snprintf(want_spec, sizeof(want_spec), "form%d /usb0/carts/t.bin", 100 + t.type);
+            CHECK_STR(vc20_desc.mount_slots->spec(&r.c, 1), want_spec);
+            // the stored mount puts it back without the question; a size that does not fit the type is said
+            CHECK_EQ(vc20_desc.mount_slots->eject(&r.c, 1, msg, sizeof(msg)), 0);
+            CHECK_EQ(vc20_desc.mount_slots->mount(&r.c, 1, want_spec, msg, sizeof(msg)), 0);
+            CHECK_EQ(r.io.regs[T20_CART_TYPE], t.type);
+            CHECK_EQ(vc20_desc.mount_slots->eject(&r.c, 1, msg, sizeof(msg)), 0);
+            Bytes longer = want;
+            longer.push_back(0);
+            r.fs.put("/usb0/carts/t.bin", longer);
+            CHECK_EQ(vc20_desc.mount_slots->mount(&r.c, 1, want_spec, msg, sizeof(msg)), 1);
+            CHECK(strstr(msg, "no longer fits") != 0);
+            // "Insert cartridge" on the raw file: what it always was
+            r.fs.put("/usb0/carts/t.bin", want);
+            CHECK_EQ(r.menu.action(".bin", 0, "/usb0/carts/t.bin", &res), OPE_OK);
+            CHECK_EQ(r.io.regs[T20_CART_TYPE], t.type == 2 ? 1 : 0);                     // 2 MB is the Mega-Cart's, 2 to 8 KB a plain ROM
+            delete &r;
+        }
+        // one type after another: nothing of the first survives, the registers are the second's
+        Rig &r = *cart_rig();
+        r.fs.put("/usb0/carts/m.bin", cimg(0x200000, 5));
+        r.fs.put("/usb0/carts/rabbit.crt", crt_file(6, { { 0, 0x9800, cimg(2048, 9) } }));
+        CHECK_EQ(r.menu.action(".bin", 0, "/usb0/carts/m.bin", &res), OPE_OK);
+        CHECK_EQ(r.io.regs[T20_CART_TYPE], 1);
+        dirty_windows(r);
+        CHECK_EQ(r.menu.action(".crt", 0, "/usb0/carts/rabbit.crt", &res), OPE_OK);
+        CHECK_EQ(r.io.regs[T20_CART_TYPE], 6);
+        CHECK(windows_clear(r));
+        CHECK_STR(ops_state(&r.c, "vc20.cartridge"), "rabbit.crt");
+        delete &r;
     }
 
     // ---- T350 S13, S5: a .crt of the types that run: the Mega-Cart (256 packets of 8 KB, in the order they come in, whatever their bank numbers say) and the plain one (packets by address)
@@ -1218,8 +1311,14 @@ int main()
             for (int i = 0; i < vc20_desc.nfiletypes; i++) {
                 if (strcmp(vc20_desc.filetypes[i].ext, e)) continue;
                 const FileType &ft = vc20_desc.filetypes[i];
-                const FileAction &ins = ft.actions[ft.nactions - 1];
-                found = !strcmp(ins.label, "Insert cartridge") && !strcmp(ins.op, "vc20.cart_load") && ins.closes_menu && !ins.size_in;
+                for (int k = 0; k < ft.nactions; k++) {
+                    const FileAction &ins = ft.actions[k];
+                    found = found || (!strcmp(ins.label, "Insert cartridge") && !strcmp(ins.op, "vc20.cart_load") && ins.closes_menu && !ins.size_in);
+                }
+                // a raw file that can be several things has "as..." too
+                bool raw = !strcmp(e, ".bin") || !strcmp(e, ".rom");
+                const FileAction &last = ft.actions[ft.nactions - 1];
+                CHECK_EQ(!strcmp(last.op, "vc20.cart_load_as"), raw);
             }
             CHECK(found);
             CHECK(strstr(vc20_desc.media[1].exts, e) != 0);

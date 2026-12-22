@@ -22,9 +22,9 @@ area F3 Library
       filetype .g71: Mount Disk | Mount Disk Read Only | Mount Disk Unlinked | Run Disk
       filetype .d81: Mount Disk | Mount Disk Read Only | Run Disk | Browse Disk
         inside .prg: Mount & Run | Real Run
-      filetype .rom: Set as 1541 ROM | Insert cartridge
+      filetype .rom: Set as 1541 ROM | Insert cartridge | Insert cartridge as...
       filetype .crt: Insert cartridge
-      filetype .bin: Insert cartridge
+      filetype .bin: Insert cartridge | Insert cartridge as...
       filetype .a0: Insert cartridge
       filetype .20: Insert cartridge
       filetype .40: Insert cartridge

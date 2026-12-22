@@ -350,10 +350,16 @@ static const uint32_t drive_rom_sizes[] = { 16384, 32768 };
 static const FileAction rom_actions[] = {
     { "Set as 1541 ROM", "vc20.set_drive_rom", file_bind, 1, false, 0, 0, drive_rom_sizes, 2 },
     { "Insert cartridge", "vc20.cart_load", file_bind, 1, true, 0, 0 },
+    { "Insert cartridge as...", "vc20.cart_load_as", file_bind, 1, true, 0, 0 },
 };
 // T350: a cartridge is a file of any of these types; the action is the same for all (the slot's "mount" label), the place and the type come from the file
 static const FileAction cart_actions[] = {
     { "Insert cartridge", "vc20.cart_load", file_bind, 1, true, 0, 0 },
+};
+// a raw file can be a plain ROM at more than one place or one of the types of the same size: "as..." asks (vc20_cart.cc)
+static const FileAction bin_actions[] = {
+    { "Insert cartridge", "vc20.cart_load", file_bind, 1, true, 0, 0 },
+    { "Insert cartridge as...", "vc20.cart_load_as", file_bind, 1, true, 0, 0 },
 };
 #define CART_EXTS ".crt,.bin,.rom,.a0,.20,.40,.60,.70,.b0"
 static const FileType filetypes[2 + CBM1541_NFILETYPES + CBM1571_NFILETYPES + 1 + 8] = {
@@ -363,9 +369,9 @@ static const FileType filetypes[2 + CBM1541_NFILETYPES + CBM1571_NFILETYPES + 1 
     { ".g64", c1541_g64_actions, 4, 0, 0, 0 },
     CBM1571_FILETYPES,
     CBM1581_FILETYPE,
-    { ".rom", rom_actions, 2, 0, 0, 0 },
+    { ".rom", rom_actions, 3, 0, 0, 0 },
     { ".crt", cart_actions, 1, 0, 0, 0 },
-    { ".bin", cart_actions, 1, 0, 0, 0 },
+    { ".bin", bin_actions, 2, 0, 0, 0 },
     { ".a0", cart_actions, 1, 0, 0, 0 },
     { ".20", cart_actions, 1, 0, 0, 0 },
     { ".40", cart_actions, 1, 0, 0, 0 },

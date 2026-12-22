@@ -22,8 +22,8 @@ again. **Eject** in the slot's list takes it out, power cycles the machine and g
 
 | File | What it is |
 |---|---|
-| `.crt` | VICE's container ("VIC20 CARTRIDGE"). Runs: Mega-Cart, plain cartridges. The other types of VICE (Behr Bonz, Vic Flash Plugin, UltiMem, Final Expansion 3, Rabbit Tape, Super Expander, Mikro Assembler, Write Now, Minimon) are named and refused: this version cannot run them yet |
-| `.bin`, `.rom` | a raw image: 2 MB or any whole number of 8 KB banks up to it is a Mega-Cart; 2, 4, 8, 16 or 32 KB is a plain cartridge |
+| `.crt` | VICE's container ("VIC20 CARTRIDGE"). Runs: Mega-Cart, plain cartridges, Behr Bonz, Rabbit Tape, Super Expander, Mikro Assembler, Write Now, Minimon. The other types of VICE (Vic Flash Plugin, UltiMem, Final Expansion 3) are named and refused: this version cannot run them yet |
+| `.bin`, `.rom` | a raw image: 2 MB or any whole number of 8 KB banks up to it is a Mega-Cart; 2, 4, 8, 16 or 32 KB is a plain cartridge. **Insert cartridge as...** asks what a file of that size is (a plain ROM at its place, or Behr Bonz at 2 MB, Rabbit Tape or Minimon at 2 KB, Super Expander at 4 KB, Mikro Assembler or Write Now at 8 KB) |
 | `.a0` `.20` `.40` `.60` `.70` `.b0` | a plain image that says in its name where it sits ($A000, $2000, $4000, $6000, $7000, $B000) |
 
 - **Mega-Cart**: 2 MB of ROM, 32 KB of RAM, 8 KB of battery memory. It ignores Memory Expansion while it is in. The battery memory is saved in the core's `saves` folder as
@@ -31,6 +31,10 @@ again. **Eject** in the slot's list takes it out, power cycles the machine and g
 - **Plain cartridges** (VICE's generic cartridge): the place comes from the file's load address (two bytes in front of the data, the size is then 2 bytes more than a whole KB), else from the
   extension, else VICE's default: $A000 for 4 and 8 KB, $B000 for 2 KB. A 2 KB image, and a 4 KB one at $A000 or $B000, is mirrored through its 8 KB block, as VICE does for the end of block 5; other small images leave the rest of their block open. A 16 KB image that says nothing about
   its place is asked for once in a list ($2000 and $4000, $4000 and $6000, $6000 and $A000, $2000 and $A000, $4000 and $A000). Memory Expansion stays; a cartridge wins where it covers the same block.
+- **Behr Bonz** (2 MB, 128 banks of 16 KB): the first write to $9C00-$9FFF sets the bank and resets the CPU, a second one does nothing until the reset key or a power cycle. Blocks 1, 2, 3 and 5 are its.
+- **Rabbit Tape** and **Minimon** (2 KB): ROM at $9800-$9FFF. Minimon's switches are as VICE starts them (ROM on, programming off); its button is the reset key.
+- **Super Expander** (4 KB ROM at $A000, 3 KB RAM at $0400) and **Mikro Assembler** (4 KB ROM at $6000 and 4 KB at $A000, 3 KB RAM at $0400): the 3 KB RAM is theirs whatever Memory Expansion says; the other blocks stay as it has them.
+- **Write Now** (8 KB at $A000, and its KB at offset $1800 also at $9800).
 - A file of another size, a broken `.crt`, a cartridge of another machine: the menu says what is wrong and nothing changes.
 
 ## Get it

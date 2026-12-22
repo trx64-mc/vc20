@@ -100,7 +100,7 @@ struct CartPlan {
     const CartKind *kind;
     uint8_t map;
     int form;                             // plain: the form
-    int cand[8];                          // plain: the choice when the file does not say
+    int cand[16];                         // the choice when the file does not say: the index of a plain form, or 100 + the number of a type
     int ncand;
 };
 struct CartIn {
@@ -110,7 +110,8 @@ struct CartIn {
     bool crt;
     uint64_t chips_at;                    // a .crt: where the first CHIP packet is
     const char *path;
-    int form;                             // a form the person picked (or the stored mount names), -1 none
+    int form;                             // a form the person picked (or the stored mount names): an index of cart_forms, or 100 + a type's number; -1 none
+    bool ask;                             // "Insert cartridge as": a raw file with more than one possible reading is asked about
     char *msg;
     int msglen;
 };
@@ -262,7 +263,7 @@ static int plain_plan(CartIn &in, CartPlan &pl)
     }
     if (rc == CL_ASK) {
         pl.ncand = pk.ncand;
-        memcpy(pl.cand, pk.cand, sizeof(pl.cand));
+        memcpy(pl.cand, pk.cand, sizeof(pk.cand));
         return 2;
     }
     const PlainForm &f = cart_forms[pk.form];
@@ -333,20 +334,104 @@ static int mega_load(CartIn &in, CartPlan &)
     return 0;
 }
 
+// ---- the ROM types: Behr Bonz, Rabbit Tape, Super Expander, Mikro Assembler, Write Now, Minimon -----------------------------------------------------------------
+// The image is the ROM as VICE has it: `nchips` ROMs of `chip` bytes one after the other from +0 of the DDR2 window. A .crt carries them as packets CHIP in this order (VICE's
+// *_crt_attach read the packets in turn and look at their size only), a raw file is exactly their total. The gateware (rtl/src/<type>.vhd) knows where each of them shows.
+struct RomShape {
+    uint8_t id;
+    uint16_t nchips;
+    uint16_t chip;
+};
+static const RomShape rom_shapes[] = {
+    {  2, 256, 0x2000 },                   // Behr Bonz: 128 banks of 16 KB
+    {  6,   1, 0x0800 },                   // Rabbit Tape: 2 KB at I/O-2 and I/O-3
+    {  7,   1, 0x1000 },                   // Super Expander: 4 KB at block 5 (and 3 KB of RAM)
+    {  8,   2, 0x1000 },                   // Mikro Assembler: 4 KB at block 3, 4 KB at block 5 (and 3 KB of RAM)
+    {  9,   1, 0x2000 },                   // Write Now: 8 KB at block 5, 1 KB of it at I/O-2
+    { 10,   1, 0x0800 },                   // Minimon: 2 KB at I/O-2 and I/O-3
+};
+static const RomShape *shape_of(uint32_t id)
+{
+    for (size_t i = 0; i < sizeof(rom_shapes) / sizeof(rom_shapes[0]); i++) {
+        if (rom_shapes[i].id == id) {
+            return &rom_shapes[i];
+        }
+    }
+    return 0;
+}
+static bool fits_behr(uint64_t size) { return size == 0x200000; }
+static bool fits_2k(uint64_t size) { return size == 0x800; }
+static bool fits_4k(uint64_t size) { return size == 0x1000; }
+static bool fits_8k(uint64_t size) { return size == 0x2000; }
+
+static int rom_plan(CartIn &in, CartPlan &pl)
+{
+    const RomShape *sh = shape_of(pl.kind->id);
+    uint32_t total = (uint32_t)sh->nchips * sh->chip;
+    pl.map = 0;
+    pl.form = -1;
+    if (!in.crt) {
+        if (in.size != total) {
+            snprintf(in.msg, (size_t)in.msglen, "This file is %u bytes. A %s cartridge file is %u bytes.", fs_size32(in.size), pl.kind->name, (unsigned)total);
+            return 1;
+        }
+        return 0;
+    }
+    uint64_t pos = in.chips_at;
+    Chip ch;
+    int n = 0, more;
+    while (n < sh->nchips && (more = chip_next(in, &pos, &ch)) > 0) {
+        if (ch.size != sh->chip) {
+            snprintf(in.msg, (size_t)in.msglen, "A %s has ROMs of %u bytes. ROM %d of this file is %u bytes.", pl.kind->name, (unsigned)sh->chip, n + 1, ch.size);
+            return 1;
+        }
+        g_bank_at[n++] = (uint32_t)ch.data;
+    }
+    if (n < sh->nchips) {
+        snprintf(in.msg, (size_t)in.msglen, "This %s file has %d of %d ROMs. It is %s.", pl.kind->name, n, (int)sh->nchips, more < 0 ? "cut off" : "not complete");
+        return 1;
+    }
+    return 0;
+}
+
+static int rom_load(CartIn &in, CartPlan &pl)
+{
+    const RomShape *sh = shape_of(pl.kind->id);
+    CoreIo *io = in.c->io;
+    if (in.crt) {
+        for (int i = 0; i < sh->nchips; i++) {
+            if (!in.f->read(g_bank_at[i], g_raw, sh->chip)) {
+                return fail_read(in);
+            }
+            io->ddr_write((uint32_t)i * sh->chip, g_raw, sh->chip);
+        }
+        return 0;
+    }
+    uint32_t total = (uint32_t)sh->nchips * sh->chip;
+    for (uint32_t o = 0; o < total; o += 32768) {
+        uint32_t n = total - o < 32768 ? total - o : 32768u;
+        if (!in.f->read(o, g_raw, n)) {
+            return fail_read(in);
+        }
+        io->ddr_write(o, g_raw, n);
+    }
+    return 0;
+}
+
 // ---- the table -----------------------------------------------------------------------------------------------------------------------------------------------
 // The types of VICE's cartridge.h (CARTRIDGE_VIC20_*, "the following must match the CRT IDs"). A row with no `plan` is a cartridge this version cannot run.
 static const CartKind kinds[] = {
     {  0, "Plain cartridge",   false, plain_raw_fits, plain_plan, plain_load },
     {  1, "Mega-Cart",         true,  cart_mega_fits, mega_plan,  mega_load },
-    {  2, "Behr Bonz",         false, 0, 0, 0 },
+    {  2, "Behr Bonz",         false, fits_behr, rom_plan, rom_load },
     {  3, "Vic Flash Plugin",  false, 0, 0, 0 },
     {  4, "UltiMem",           false, 0, 0, 0 },
     {  5, "Final Expansion 3", false, 0, 0, 0 },
-    {  6, "Rabbit Tape",       false, 0, 0, 0 },
-    {  7, "Super Expander",    false, 0, 0, 0 },
-    {  8, "Mikro Assembler",   false, 0, 0, 0 },
-    {  9, "Write Now",         false, 0, 0, 0 },
-    { 10, "Minimon",           false, 0, 0, 0 },
+    {  6, "Rabbit Tape",       false, fits_2k, rom_plan, rom_load },
+    {  7, "Super Expander",    false, fits_4k, rom_plan, rom_load },
+    {  8, "Mikro Assembler",   false, fits_8k, rom_plan, rom_load },
+    {  9, "Write Now",         false, fits_8k, rom_plan, rom_load },
+    { 10, "Minimon",           false, fits_2k, rom_plan, rom_load },
 };
 static const CartKind *find_kind(uint32_t id)
 {
@@ -400,6 +485,32 @@ static int plan_file(CartIn &in, CartPlan &pl)
                 return 1;
             }
         }
+    }
+    if (in.form >= 100) {                                                    // the person (or the stored mount) named the type
+        const CartKind *k = find_kind((uint32_t)in.form - 100);
+        if (!k || !k->plan || !k->raw_fits || !k->raw_fits(in.size)) {
+            snprintf(in.msg, (size_t)in.msglen, "This file no longer fits the cartridge it was inserted as. Insert it again.");
+            return 1;
+        }
+        pl.kind = k;
+        return k->plan(in, pl);
+    }
+    if (in.ask && in.form < 0) {                                             // "Insert cartridge as": every reading of this file
+        uint32_t data = (uint32_t)in.size - ((in.size & 0x7FF) == 2 ? 2 : 0);
+        for (int i = 0; plain_raw_fits(in.size) && i < cart_nforms && pl.ncand < 16; i++) {
+            if (cart_forms[i].bytes == data) {
+                pl.cand[pl.ncand++] = i;
+            }
+        }
+        for (size_t i = 1; i < sizeof(kinds) / sizeof(kinds[0]) && pl.ncand < 16; i++) {
+            if (kinds[i].raw_fits && kinds[i].plan && kinds[i].raw_fits(in.size)) {
+                pl.cand[pl.ncand++] = 100 + kinds[i].id;
+            }
+        }
+        if (pl.ncand > 1) {
+            return 2;
+        }
+        pl.ncand = 0;
     }
     for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {
         if (kinds[i].raw_fits && kinds[i].plan && kinds[i].raw_fits(in.size)) {
@@ -582,9 +693,20 @@ static void rows_of(CartState *st, const CartPlan &pl)
 {
     st->places[0] = 0;
     size_t n = 0;
+    bool mixed = false;                                                    // the list has types too: a plain place says so
     for (int i = 0; i < pl.ncand; i++) {
-        const PlainForm &f = cart_forms[pl.cand[i]];
-        int w = snprintf(st->places + n, sizeof(st->places) - n, "%d\t%s\n", f.id, f.label);
+        mixed = mixed || pl.cand[i] >= 100;
+    }
+    for (int i = 0; i < pl.ncand; i++) {
+        int id = pl.cand[i];
+        char label[56];
+        if (id >= 100) {
+            snprintf(label, sizeof(label), "%s", find_kind((uint32_t)id - 100)->name);
+        } else {
+            snprintf(label, sizeof(label), "%s%s", mixed ? "Plain cartridge at " : "", cart_forms[id].label);
+            id = cart_forms[id].id;
+        }
+        int w = snprintf(st->places + n, sizeof(st->places) - n, "%d\t%s\n", id, label);
         if (w < 0 || n + (size_t)w >= sizeof(st->places)) {
             break;
         }
@@ -593,7 +715,7 @@ static void rows_of(CartState *st, const CartPlan &pl)
 }
 
 // 0 inserted, 1 refused (msg), 2 the person is asked where it sits (st->places, st->ask_path)
-static int cart_insert(CoreCtx *c, const char *path, int form, char *msg, int msglen)
+static int cart_insert(CoreCtx *c, const char *path, int form, bool ask, char *msg, int msglen)
 {
     CartState *st = vc20_cart_state(c);
     FileGuard g = { c, c->fs->open(path, false) };
@@ -601,7 +723,7 @@ static int cart_insert(CoreCtx *c, const char *path, int form, char *msg, int ms
         snprintf(msg, (size_t)msglen, "Cannot open %s. Is the medium still there?", path);
         return 1;
     }
-    CartIn in = { c, g.f, g.f->size(), false, 0, path, form, msg, msglen };
+    CartIn in = { c, g.f, g.f->size(), false, 0, path, form, ask, msg, msglen };
     CartPlan pl;
     memset(&pl, 0, sizeof(pl));
     int rc = plan_file(in, pl);                                            // nothing of the slot is touched until the file is known to be one
@@ -683,17 +805,17 @@ static int spec_split(const char *spec, const char **path)
     return form;
 }
 
-static int insert_checked(CoreCtx *c, const char *spec, char *msg, int msglen, bool menu)
+static int insert_checked(CoreCtx *c, const char *spec, char *msg, int msglen, bool menu, bool ask = false)
 {
     const char *path;
     int form = spec_split(spec, &path);
-    int rc = cart_insert(c, path, form, msg, msglen);
+    int rc = cart_insert(c, path, form, ask, msg, msglen);
     if (rc != 2) {
         return rc;
     }
     CartState *st = vc20_cart_state(c);
     if (menu && c->menu_op) {
-        ops_ask_list(c, "vc20.cart_place", 0, "Where does the cartridge sit?", "vc20.cart_places");
+        ops_ask_list(c, "vc20.cart_place", 0, ask ? "Which cartridge is this?" : "Where does the cartridge sit?", "vc20.cart_places");
         return 0;
     }
     st->ask_path[0] = 0;
@@ -706,6 +828,8 @@ static const ArgSpec path_arg[] = { ARG_PATH("path") };
 static const ArgSpec place_args[] = { ARG_INT("phase", 0, 100), ARG_STRING("answer", 64) };
 
 static int op_cart_load(CoreCtx *c, const OpArgs &a, OpOut &o) { return insert_checked(c, a.s(0), o.msg, o.msglen, true) ? OPE_FAILED : OPE_OK; }
+// "Insert cartridge as": a raw file that can be more than one thing (a plain ROM at several places, a Rabbit, a Super Expander, ...) is asked about
+static int op_cart_load_as(CoreCtx *c, const OpArgs &a, OpOut &o) { return insert_checked(c, a.s(0), o.msg, o.msglen, true, true) ? OPE_FAILED : OPE_OK; }
 
 // The answer of the list: the form the person chose for the file asked about
 static int op_cart_place(CoreCtx *c, const OpArgs &a, OpOut &o)
@@ -719,11 +843,11 @@ static int op_cart_place(CoreCtx *c, const OpArgs &a, OpOut &o)
     snprintf(path, sizeof(path), "%s", st->ask_path);
     st->ask_path[0] = 0;
     int form = (int)strtol(a.s(1), 0, 10);
-    if (form < 0 || form >= cart_nforms) {
+    if (form < 0 || (form >= cart_nforms && (form < 100 || !find_kind((uint32_t)form - 100)))) {
         snprintf(o.msg, o.msglen, "That is not a place for a cartridge.");
         return OPE_FAILED;
     }
-    return cart_insert(c, path, form, o.msg, o.msglen) ? OPE_FAILED : OPE_OK;
+    return cart_insert(c, path, form, false, o.msg, o.msglen) ? OPE_FAILED : OPE_OK;
 }
 static int op_cart_eject(CoreCtx *c, const OpArgs &, OpOut &o) { return cart_eject(c, o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
 
@@ -748,6 +872,7 @@ static const char *state_places(CoreCtx *c) { return vc20_cart_state(c)->places;
 void vc20_cart_register(OpRegistry &r)
 {
     r.add_op("vc20.cart_load", path_arg, 1, op_cart_load);
+    r.add_op("vc20.cart_load_as", path_arg, 1, op_cart_load_as);
     r.add_op("vc20.cart_place", place_args, 2, op_cart_place);
     r.add_op("vc20.cart_eject", 0, 0, op_cart_eject);
     r.add_op("machine.after_roms", 0, 0, op_after_roms);
