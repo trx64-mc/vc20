@@ -15,6 +15,7 @@
 #include "d1541_drive.h"
 #include "cbm1541_desc.h"
 #include "drive_rom_pick.h"
+#include "vc20_cart.h"
 #include "cores.h"
 #include "picture.h"
 #include "video.h"
@@ -33,6 +34,7 @@ struct Vc20State {
     uint8_t kernal_applied;                             // what the aperture holds (KA_*)
     uint8_t kernal[VC20_KERNAL_BYTES], nkernal[VC20_KERNAL_BYTES], jkernal[VC20_KERNAL_BYTES], njkernal[VC20_KERNAL_BYTES];
     DriveRomPick drv;
+    CartState cart;                                     // T350: the cartridge slot (vc20_cart.cc)
 };
 static const DriveRomKind vc20_drive = { "drive.put_rom", "vc20", "1541", false };
 
@@ -44,6 +46,7 @@ static Vc20State *vc20_state(CoreCtx *c)
     }
     return (Vc20State *)c->state;
 }
+CartState *vc20_cart_state(CoreCtx *c) { return &vc20_state(c)->cart; }
 
 // ---- settings ------------------------------------------------------------------------------------------------------------------
 // RAM_EXT bits and what each choice sets: 3K at $0400 (b0), 8K blocks at $2000 (b1), $4000 (b2), $6000 (b3), $A000 (b4).
@@ -305,6 +308,7 @@ static int op_service(CoreCtx *c, const OpArgs &, OpOut &o)
 {
     int rc = cbm_run_service(c, &vc20_state(c)->run, machine());
     o.more = cbm1541_service(c);                        // the drive's write-back, on the same task (T104.1 D15 poll)
+    vc20_cart_poll(c);                                  // T350: the Mega-Cart's battery memory against its file
     return rc;
 }
 static int op_type(CoreCtx *c, const OpArgs &a, OpOut &o)
@@ -342,17 +346,32 @@ static const FileAction prg_actions[] = {
     { "Load PRG (no reset, no start)", "vc20.load_prg", file_bind, 1, false, 0, 0 },
 };
 // The 1541 ROM of a file picked in the browser goes through the JiffyDOS choice (vc20.set_drive_rom), not the library's own set_rom.
+static const uint32_t drive_rom_sizes[] = { 16384, 32768 };
 static const FileAction rom_actions[] = {
-    { "Set as 1541 ROM", "vc20.set_drive_rom", file_bind, 1, false, 0, 0 },
+    { "Set as 1541 ROM", "vc20.set_drive_rom", file_bind, 1, false, 0, 0, drive_rom_sizes, 2 },
+    { "Insert cartridge", "vc20.cart_load", file_bind, 1, true, 0, 0 },
 };
-static const FileType filetypes[2 + CBM1541_NFILETYPES + CBM1571_NFILETYPES + 1] = {
+// T350: a cartridge is a file of any of these types; the action is the same for all (the slot's "mount" label), the place and the type come from the file
+static const FileAction cart_actions[] = {
+    { "Insert cartridge", "vc20.cart_load", file_bind, 1, true, 0, 0 },
+};
+#define CART_EXTS ".crt,.bin,.rom,.a0,.20,.40,.60,.70,.b0"
+static const FileType filetypes[2 + CBM1541_NFILETYPES + CBM1571_NFILETYPES + 1 + 8] = {
     { ".prg", prg_actions, 2 },
     { ".p00", prg_actions, 2 },
     { ".d64", c1541_d64_actions, 5, ".prg", c1541_inner_actions, 2 },
     { ".g64", c1541_g64_actions, 4, 0, 0, 0 },
     CBM1571_FILETYPES,
     CBM1581_FILETYPE,
-    { ".rom", rom_actions, 1, 0, 0, 0 },
+    { ".rom", rom_actions, 2, 0, 0, 0 },
+    { ".crt", cart_actions, 1, 0, 0, 0 },
+    { ".bin", cart_actions, 1, 0, 0, 0 },
+    { ".a0", cart_actions, 1, 0, 0, 0 },
+    { ".20", cart_actions, 1, 0, 0, 0 },
+    { ".40", cart_actions, 1, 0, 0, 0 },
+    { ".60", cart_actions, 1, 0, 0, 0 },
+    { ".70", cart_actions, 1, 0, 0, 0 },
+    { ".b0", cart_actions, 1, 0, 0, 0 },
 };
 
 static const Task tasks[2 + CBM1541_NTASKS + CBM1571_NTASKS + CBM1581_NTASKS] = {
@@ -363,7 +382,11 @@ static const Task tasks[2 + CBM1541_NTASKS + CBM1571_NTASKS + CBM1581_NTASKS] = 
     CBM1581_TASKS,
 };
 
-static const MediaSlot media[] = { { "Program", "vc20.program", 0, 0, 0 }, CBM_DRIVES_MEDIA };
+static const MediaSlot media[] = {
+    { "Program", "vc20.program", 0, 0, 0 },
+    { "Cartridge", "vc20.cartridge", "vc20.cart_eject", 0, 0, 0, CART_EXTS, "Insert cartridge", 0, 0, true },     // T350; the eject starts the machine over
+    CBM_DRIVES_MEDIA
+};
 
 static const MemRegion vc20_mem_regions[] = { { 0, 0x10000, MK_RAM, 0, 0, "RAM" } };
 static const MemMap vc20_mem = { vc20_mem_regions, 1, true, 0 };
@@ -389,6 +412,7 @@ static void vc20_register(OpRegistry &r)
     r.add_op("vc20.type_script", text_arg, 1, op_type);
     r.add_state("vc20.program", prg_name);
     r.add_state("vc20.pending", prg_pending);
+    vc20_cart_register(r);
     cbm1541_register(r);
 }
 
@@ -412,8 +436,8 @@ const CoreDesc vc20_desc = {
     roms, 10,
     settings, 5 + CBM1541_NSETTINGS + CBM_MODEL_NSETTINGS,
     tasks, 2 + CBM1541_NTASKS + CBM1571_NTASKS + CBM1581_NTASKS,
-    filetypes, 2 + CBM1541_NFILETYPES + CBM1571_NFILETYPES + 1,
-    media, 2,
+    filetypes, 2 + CBM1541_NFILETYPES + CBM1571_NFILETYPES + 1 + 8,
+    media, 3,
     // 224 x 283, one buffer pixel per VIC-20 pixel, a pixel 5 : 3 wide (T272): 5 x 3 at 1080p Integer, 1120 x 849 centred on 1920 x 1080; the buffers are the core's
     // reset values of FB_BASE / FB_STRIDE (desc.toml [video] is the same)
     { 224, 283, 3, 400, 115, VC20_FB_ADDR, VC20_FB_STRIDE_BYTES, 4, VC20_FB_LATEST, VC20_FRAME_SEQ, VC20_FB_BASE, VC20_FB_STRIDE, 0, 0, 0, 5, 3 },
@@ -427,13 +451,13 @@ const CoreDesc vc20_desc = {
     "vc20.type_script",
     "vc20.run_prg",
     0x10000,
-    0, 0, 0, 0,                                // cold_start, id_feat_reg, id_feat_mask, id_feat_val
+    vc20_cart_cold_start, 0, 0, 0,             // cold_start (T350: the cartridge is power cycled), id_feat_reg, id_feat_mask, id_feat_val
     0, 0,                                      // menu_rec, menu_rec_n
     0,                                         // core_id
     0, 0,                                      // report_regs, n
     0, false, 0, 0, false,                     // rawkeys, own_volume, pad, live_ms, menu_first
-    cbm1541_media_flush, cbm1541_media_pending,   // T180 D4: the drive's write-back
-    &cbm1541_mount_slots,                      // T180 D2, D5: Drive A
+    vc20_media_flush, vc20_media_pending,      // T180 D4: the drive's write-back and (T350) the Mega-Cart's battery memory
+    &vc20_mount_slots,                         // T180 D2, D5: Drive A and the Cartridge
     &hk_cbm,                               // T181: the default hotkey map (hk_defaults.h)
     0, false, 0,                                     // alt_video, no_tone, rom_key
     "Memory Expansion",                    // T212 D3: machine_info

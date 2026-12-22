@@ -19,6 +19,11 @@
 #define VC20_SYSTEM     VC20_OFS(DRV_machine_system_ADDR)         // T316: b0 NTSC, taken by the core while the machine is held in reset
 #define VC20_STATUS     VC20_OFS(DRV_machine_status_ADDR)
 #define VC20_ST_HELD    DRV_machine_status_held_MASK
+#define VC20_CART_CTRL  VC20_OFS(DRV_cart_cart_ctrl_ADDR)         // T350: b0 a cartridge is in the slot, b1 a rising edge is a power cycle of it (gateware.toml block cart)
+#define VC20_CART_PRESENT DRV_cart_cart_ctrl_present_MASK
+#define VC20_CART_PWR   DRV_cart_cart_ctrl_power_cycle_MASK
+#define VC20_CART_TYPE  VC20_OFS(DRV_cart_cart_type_ADDR)         // VICE's .crt type number: 0 plain, 1 Mega-Cart
+#define VC20_CART_MAP   VC20_OFS(DRV_cart_cart_map_ADDR)          // plain: b0 $2000, b1 $4000, b2 $6000, b3 $A000 (8 KB blocks of the image at 0, 8, 16, 24 KB)
 #define VC20_FB_LATEST  VC20_OFS(DRV_video_fb_latest_ADDR)
 #define VC20_FRAME_SEQ  VC20_OFS(DRV_video_frame_seq_ADDR)
 #define VC20_FB_BASE    VC20_OFS(DRV_video_fb_base_ADDR)

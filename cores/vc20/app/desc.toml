@@ -276,6 +276,15 @@ pick_dir = true
 name = "Program"
 state = "vc20.program"
 
+# T350: the cartridge slot (vc20_cart.cc). The file says what it is (a .crt its type, a raw image its size), the eject starts the machine over without it
+[[media]]
+name = "Cartridge"
+state = "vc20.cartridge"
+eject_op = "vc20.cart_eject"
+exts = ".crt,.bin,.rom,.a0,.20,.40,.60,.70,.b0"
+mount = "Insert cartridge"
+eject_closes = true
+
 [[media]]
 name = "Drive {Drive Bus ID}:"
 state = "drive.drive_a.image"
@@ -468,13 +477,85 @@ inner_ext = ".prg"
   bind = [ { arg = "slot", str = "iec:drive_a" }, { arg = "path", file = true }, { arg = "how", str = "load" } ]
   closes_menu = true
 
-# the 1541 ROM of a file picked in the browser goes through the JiffyDOS choice (vc20.set_drive_rom), not the library's own set_rom
+# the 1541 ROM of a file picked in the browser goes through the JiffyDOS choice (vc20.set_drive_rom), not the library's own set_rom; only a file of the size of a 1541 ROM is offered
+# it. A .rom is also a cartridge (T350)
 [[filetype]]
 ext = ".rom"
   [[filetype.action]]
   label = "Set as 1541 ROM"
   op = "vc20.set_drive_rom"
   bind = [ { arg = "path", file = true } ]
+  size_in = [16384, 32768]
+  [[filetype.action]]
+  label = "Insert cartridge"
+  op = "vc20.cart_load"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+
+# T350: the other files a cartridge is: a .crt (VICE's container, every type), a raw image, and the names that say where a plain ROM sits ($2000, $4000, $6000, $7000, $A000, $B000)
+[[filetype]]
+ext = ".crt"
+  [[filetype.action]]
+  label = "Insert cartridge"
+  op = "vc20.cart_load"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+
+[[filetype]]
+ext = ".bin"
+  [[filetype.action]]
+  label = "Insert cartridge"
+  op = "vc20.cart_load"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+
+[[filetype]]
+ext = ".a0"
+  [[filetype.action]]
+  label = "Insert cartridge"
+  op = "vc20.cart_load"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+
+[[filetype]]
+ext = ".20"
+  [[filetype.action]]
+  label = "Insert cartridge"
+  op = "vc20.cart_load"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+
+[[filetype]]
+ext = ".40"
+  [[filetype.action]]
+  label = "Insert cartridge"
+  op = "vc20.cart_load"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+
+[[filetype]]
+ext = ".60"
+  [[filetype.action]]
+  label = "Insert cartridge"
+  op = "vc20.cart_load"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+
+[[filetype]]
+ext = ".70"
+  [[filetype.action]]
+  label = "Insert cartridge"
+  op = "vc20.cart_load"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+
+[[filetype]]
+ext = ".b0"
+  [[filetype.action]]
+  label = "Insert cartridge"
+  op = "vc20.cart_load"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
 
 # ---- hotkeys (hk_defaults.h hk_cbm): CTRL + RESTORE menu, + R reset, + "+" / "-" volume, + J swap joystick ports, + P picture mode. Keys as hotkeys.h: 0-63 = col * 8 + row, 64 = RESTORE, 255 = none
 [hotkeys]
@@ -482,9 +563,9 @@ mod = [58, 255]
 actions = [64, 40, 43, 17, 34, 41, 255]
 own_keys = [56, 59, 8, 11, 16, 19, 24, 27, 32, 35]          # the digit keys: CTRL + 1..8 are the colours and CTRL + 9 / 0 reverse on / off
 
-# the slot of the core's own media engine; its three functions (spec, mount, eject) are the drive library's code
+# the slots of the core's own media engine; their three functions (spec, mount, eject) are code: the drive library's for Drive A, vc20_cart.cc for the Cartridge
 [mount]
-names = ["Drive A"]
+names = ["Drive A", "Cartridge"]
 
 # ---- T269 D5: the control port's POT lines (gateware.toml block pot). POT_PINS at every start: PADDLE_DIS low and PADDLE_ADJ high while the core's POT counter discharges, both
 # released while it counts (0x0D, from T175; T277's board test read a 1351 with DIS driven high in the count instead, 0x31, tried on the C128 first). Another value is a re-pack of the core's file, no Vivado run
