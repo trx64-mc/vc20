@@ -15,6 +15,24 @@ The VIC-20 with RAM expansion, cartridges, drive A as a 1541, 1571 or 1581 and t
 Not in this repository and not in a `.cor`. Put the KERNAL, BASIC and character ROMs into the core's ROM folder; VICE's file names are accepted and the menu names a
 missing one.
 
+## Cartridges
+
+F1 Home has a slot **Cartridge**. Pick a file in the Library (or from the slot's list) and choose **Insert cartridge**: the machine is power cycled with the cartridge in it and starts
+again. **Eject** in the slot's list takes it out, power cycles the machine and gives it back as Memory Expansion says. The core remembers the cartridge like a disk.
+
+| File | What it is |
+|---|---|
+| `.crt` | VICE's container ("VIC20 CARTRIDGE"). Runs: Mega-Cart, plain cartridges. The other types of VICE (Behr Bonz, Vic Flash Plugin, UltiMem, Final Expansion 3, Rabbit Tape, Super Expander, Mikro Assembler, Write Now, Minimon) are named and refused: this version cannot run them yet |
+| `.bin`, `.rom` | a raw image: 2 MB or any whole number of 8 KB banks up to it is a Mega-Cart; 2, 4, 8, 16 or 32 KB is a plain cartridge |
+| `.a0` `.20` `.40` `.60` `.70` `.b0` | a plain image that says in its name where it sits ($A000, $2000, $4000, $6000, $7000, $B000) |
+
+- **Mega-Cart**: 2 MB of ROM, 32 KB of RAM, 8 KB of battery memory. It ignores Memory Expansion while it is in. The battery memory is saved in the core's `saves` folder as
+  `<image name>.srm`, in VICE's 8 KB layout (the same file VICE reads), when it changed: every five seconds while the machine runs, and before a reset, an eject, a restart and leaving the core.
+- **Plain cartridges** (VICE's generic cartridge): the place comes from the file's load address (two bytes in front of the data, the size is then 2 bytes more than a whole KB), else from the
+  extension, else VICE's default: $A000 for 4 and 8 KB, $B000 for 2 KB. A 2 KB image, and a 4 KB one at $A000 or $B000, is mirrored through its 8 KB block, as VICE does for the end of block 5; other small images leave the rest of their block open. A 16 KB image that says nothing about
+  its place is asked for once in a list ($2000 and $4000, $4000 and $6000, $6000 and $A000, $2000 and $A000, $4000 and $A000). Memory Expansion stays; a cartridge wins where it covers the same block.
+- A file of another size, a broken `.crt`, a cartridge of another machine: the menu says what is wrong and nothing changes.
+
 ## Get it
 
 Install from the host menu (F5 Download) once the core is in the [registry](https://github.com/trx64-mc/registry), or take the `.cor` of a
