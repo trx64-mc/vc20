@@ -39,6 +39,13 @@ Not taken from upstream: the Gowin primitives and IP, ram_conf_*.vhd (Wolfgang S
 allowed on Replay hardware"), the loader, the HDMI/OSD/MCU/SD/SDRAM parts, the c1541 (our drive_unit
 is the 1541), c1530 (tape) and megacart.v itself (src/megacart.vhd above is its rewrite).
 
-trx/ is ours (GPL-3.0-or-later like the rest of the project) and has no upstream code. The Commodore
+trx/ is ours (GPL-3.0-or-later like the rest of the project) and has no upstream code. Four of its files for the flash cartridges of T350 were written for this project from the
+behaviour of VICE's sources (GPL v2 or later); no code of them is used:
+  trx/vc20_flash.vhd     the command state machine of the flash chips: VICE's src/flash040core.c (Andreas Boose, Marco van den Heuvel and others)
+  trx/vc20_fe3.vhd       the Final Expansion 3: VICE's src/vic20/cart/finalexpansion.c (Daniel Kahlin, Marco van den Heuvel)
+  trx/vc20_vfp.vhd       the Vic Flash Plugin: VICE's src/vic20/cart/vic-fp.c (Daniel Kahlin, Marco van den Heuvel)
+  trx/vc20_ultimem.vhd   the UltiMem: VICE's src/vic20/cart/ultimem.c (Daniel Kahlin, Marco van den Heuvel)
+trx/vc20_dirty.vhd (the map of the 4 KB pieces of the flash that the machine changed, for the app's write-back into the image file) is ours; VICE keeps one "dirty" flag per image and writes
+the whole image at detach, which is the reference for what the write-back has to achieve, not a source. The Commodore
 ROMs (BASIC, KERNAL, CHAR) are not in the repository and not in any bitstream; the app writes them
 into the machine at run time.

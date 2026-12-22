@@ -22,8 +22,8 @@ again. **Eject** in the slot's list takes it out, power cycles the machine and g
 
 | File | What it is |
 |---|---|
-| `.crt` | VICE's container ("VIC20 CARTRIDGE"). Runs: Mega-Cart, plain cartridges, Behr Bonz, Rabbit Tape, Super Expander, Mikro Assembler, Write Now, Minimon. The other types of VICE (Vic Flash Plugin, UltiMem, Final Expansion 3) are named and refused: this version cannot run them yet |
-| `.bin`, `.rom` | a raw image: 2 MB or any whole number of 8 KB banks up to it is a Mega-Cart; 2, 4, 8, 16 or 32 KB is a plain cartridge. **Insert cartridge as...** asks what a file of that size is (a plain ROM at its place, or Behr Bonz at 2 MB, Rabbit Tape or Minimon at 2 KB, Super Expander at 4 KB, Mikro Assembler or Write Now at 8 KB) |
+| `.crt` | VICE's container ("VIC20 CARTRIDGE"). Runs: Mega-Cart, plain cartridges, Behr Bonz, Vic Flash Plugin, UltiMem, Final Expansion 3, Rabbit Tape, Super Expander, Mikro Assembler, Write Now, Minimon |
+| `.bin`, `.rom` | a raw image: 2 MB or any whole number of 8 KB banks up to it is a Mega-Cart; 2, 4, 8, 16 or 32 KB is a plain cartridge; 4 MB is a Vic Flash Plugin; 8 MB is an UltiMem. **Insert cartridge as...** asks what a file of that size is (a plain ROM at its place, Behr Bonz at 2 MB, Rabbit Tape or Minimon at 2 KB, Super Expander at 4 KB, Mikro Assembler or Write Now at 8 KB, Mega-Cart, Final Expansion 3 or UltiMem at 512 KB) |
 | `.a0` `.20` `.40` `.60` `.70` `.b0` | a plain image that says in its name where it sits ($A000, $2000, $4000, $6000, $7000, $B000) |
 
 - **Mega-Cart**: 2 MB of ROM, 32 KB of RAM, 8 KB of battery memory. It ignores Memory Expansion while it is in. The battery memory is saved in the core's `saves` folder as
@@ -35,6 +35,15 @@ again. **Eject** in the slot's list takes it out, power cycles the machine and g
 - **Rabbit Tape** and **Minimon** (2 KB): ROM at $9800-$9FFF. Minimon's switches are as VICE starts them (ROM on, programming off); its button is the reset key.
 - **Super Expander** (4 KB ROM at $A000, 3 KB RAM at $0400) and **Mikro Assembler** (4 KB ROM at $6000 and 4 KB at $A000, 3 KB RAM at $0400): the 3 KB RAM is theirs whatever Memory Expansion says; the other blocks stay as it has them.
 - **Write Now** (8 KB at $A000, and its KB at offset $1800 also at $9800).
+- **Final Expansion 3** (512 KB flash, 512 KB RAM), **Vic Flash Plugin** (4 MB flash, 32 KB RAM) and **UltiMem** (512 KB or 8 MB flash; a 16 MB image is refused): the image is the content of the flash chip.
+  A `.crt` has one packet of 8 KB for each 8 KB of the flash (64, 512, 1024), taken in the order they are in the file. A raw Final Expansion image smaller than 512 KB is taken as VICE does: below 32 KB
+  at the end of the first 32 KB, else from the start, the rest of the flash erased (a size must be a whole number of 4 KB).
+  **What the machine programs into the flash is written back into the image file**, the changed 4 KB pieces only: about five seconds after the last change (not while a flash command runs), and before a
+  reset, an eject, a restart and leaving the core. A write goes through a journal, `<image name>.fjn` in the core's `saves` folder, that is written and read back before the image is touched, so a cut of the power
+  leaves the image as it was or with all the changes, never half. The next insert of the file puts a journal that belongs to it into the image; the journal of another file of the same name is removed
+  and the file is not touched. A write takes as much space on the card as the changes need again (a full 8 MB image: 8.4 MB for a moment) and, at 0.4 MB/s, about 41 seconds for a full 8 MB, during which the
+  menu keeps working. A card without room for the journal gives a message and leaves the image as it was. **Insert cartridge read only** (or a read only file or card) writes nothing: the machine can
+  still program its flash, until the eject, and the menu says so once.
 - A file of another size, a broken `.crt`, a cartridge of another machine: the menu says what is wrong and nothing changes.
 
 ## Get it
