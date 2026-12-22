@@ -8,7 +8,7 @@ The Commodore VIC-20 (VC-20) for TRX64U MultiCore on the C64 Ultimate and the Ul
 
 Each core is a large core: its own bitstream, its own `.cor`, its own app. State in the registry: maintained.
 
-The VIC-20 with RAM expansion, cartridges, drive A as a 1541 and the datasette port. The picture goes to HDMI and to the A/V port.
+The VIC-20 with RAM expansion, cartridges, drive A as a 1541, 1571 or 1581 and the datasette port. The picture goes to HDMI and to the A/V port.
 
 ## ROMs
 
