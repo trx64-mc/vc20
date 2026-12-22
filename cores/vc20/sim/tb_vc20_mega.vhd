@@ -322,11 +322,6 @@ begin
     for poll in 0 to 400000 loop
       if watching then sweep; else wait for 50 us; end if;
       dmaread(16#02FC#, v);
-      if poll mod 2000 = 1999 then                    -- where the program is (every 100 ms)
-        dmaread(16#02FA#, v); dmaread(16#02FB#, w); t := to_integer(unsigned(w)) * 256 + to_integer(unsigned(v));
-        report "at " & time'image(now) & ": step " & integer'image((t - TAB_ADDR) / 4) & " of " & integer'image(MEGA_STEPS);
-        dmaread(16#02FC#, v);
-      end if;
       if v = x"01" then                 -- the reset key
         reset_req <= '1'; wait for 2 us; reset_req <= '0'; wait for 600 us;
         q := 0; dmaread(16#02FC#, v);
