@@ -9,7 +9,10 @@
 -- host's mig_ui_model.v); with `wprog` the byte is old AND new (a flash program) and `prog_ok` says in the same clock whether the byte took the value.
 -- `hold` also covers a posted write that has not left yet. A fill (one byte over lines of 16 bytes) runs in the background on ui_clk between the other requests of
 -- the cache; `fill_busy` is high until the last line is accepted; the cache is not touched by it (the caller empties it with `inval` afterwards).
--- `inval` (one clock) empties the cache (256 clocks, the machine is held for them): the app changes the image only then, and the caller after a fill.
+-- `inval` (one clock) empties the cache (256 clocks, the machine is held for them): the app changes the image only then, and the caller after a fill; `idle` is low from
+-- `inval` until the cache is empty (the caller keeps the chip busy for it, so that no read after an erase finds a line from before it). `wbusy` is high while a posted write
+-- has not reached the DDR2. The ui side takes a request or a fill by comparing the toggle with the last one it took (it is busy writing lines of a fill often enough that an
+-- edge of the toggle alone would be missed, and the machine would be held for ever).
 -- Timing of a hit: addr is registered with the BRAM address, the data and the tag come one clock later, `dout` and `hold` are valid two clocks after addr.
 library ieee;
 use ieee.std_logic_1164.all;
@@ -24,6 +27,8 @@ entity vc20_cartmem is
     addr     : in  std_logic_vector(23 downto 0);
     dout     : out std_logic_vector(7 downto 0);
     hold     : out std_logic;
+    idle     : out std_logic;                              -- low from `inval` until the cache is empty again (the sweep)
+    wbusy    : out std_logic;                              -- a posted write has not reached the DDR2 yet
     wr       : in  std_logic;
     wdata    : in  std_logic_vector(7 downto 0);
     wprog    : in  std_logic;
@@ -86,6 +91,7 @@ architecture rtl of vc20_cartmem is
   signal dn_s     : std_logic_vector(2 downto 0) := "000";
   signal rq_s     : std_logic_vector(2 downto 0) := "000";
   signal ff_tgl, fd_tgl : std_logic := '0';
+  signal rq_seen, ff_seen : std_logic := '0';                 -- the last request / fill toggle the ui side has taken (a toggle that comes while it is busy must not be missed)
   signal ff_s, fd_s : std_logic_vector(2 downto 0) := "000";
   signal ui_line  : std_logic_vector(127 downto 0) := (others => '0');
   signal miss_cnt : unsigned(15 downto 0) := (others => '0');
@@ -151,6 +157,8 @@ begin
   prog_ok <= '1' when (dout_i and wdata) = wdata else '0';
   hold <= miss_q or w_rq or not sweep(8);
   fill_busy <= '1' when ff_tgl /= fd_s(2) else '0';
+  idle  <= '1' when sweep(8) = '1' and inval = '0' and inval_q = '0' else '0';
+  wbusy <= w_rq or open_rq;
 
   process (clk)
     variable i : integer;
@@ -231,13 +239,15 @@ begin
       ff_s <= ff_s(1 downto 0) & ff_tgl;
       if ui_rst = '1' then
         us <= U_IDLE; c_en_i <= '0'; c_wr_i <= '0'; uf_act <= '0';
-        fd_tgl <= ff_s(2);
+        fd_tgl <= ff_s(2); rq_seen <= rq_s(2); ff_seen <= ff_s(2);
       else
         case us is
           when U_IDLE =>
-            if rq_s(2) /= rq_s(1) then
+            if rq_s(2) /= rq_seen then
+              rq_seen <= rq_s(2);
               u_wr <= rq_wr; u_line <= rq_line; u_lane <= rq_lane; u_byte <= rq_byte; us <= U_ISSUE;
-            elsif ff_s(2) /= ff_s(1) then
+            elsif ff_s(2) /= ff_seen then
+              ff_seen <= ff_s(2);
               uf_line <= fs_line; uf_cnt <= fs_cnt; uf_val <= fs_val; uf_act <= '1';
               if fs_cnt = 0 then fd_tgl <= not fd_tgl; uf_act <= '0'; end if;
             elsif uf_act = '1' then

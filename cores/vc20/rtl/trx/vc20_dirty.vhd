@@ -29,9 +29,10 @@ architecture rtl of vc20_dirty is
   attribute ram_style of m : signal is "block";
   signal we, din, dq : std_logic := '0';
   signal ad : unsigned(10 downto 0) := (others => '0');
-  signal mp : unsigned(10 downto 0) := (others => '0');
-  signal mc : unsigned(11 downto 0) := (others => '0');
+  signal mp, pp : unsigned(10 downto 0) := (others => '0');   -- the marks in hand (mp, mc) and the one that came while they were
+  signal mc, pc : unsigned(11 downto 0) := (others => '0');
   signal cs, as : std_logic_vector(2 downto 0) := "000";
+  signal cd : std_logic := '0';                                -- the last command toggle taken
   signal sw : unsigned(11 downto 0) := x"800";
   signal ack_i, any_i : std_logic := '0';
   type s_t is (S_IDLE, S_RD, S_CAP);
@@ -49,28 +50,51 @@ begin
     end if;
   end process;
 
+  -- One port, one thing at a time: the clearing after a power cycle, then a test (three clocks: the address stays put until the piece has been read and cleared),
+  -- else the marks. A mark that is asked for while a test runs waits for it, so a test never clears a mark that came after its read, and never reads a piece
+  -- other than the one it was asked for. The marks never come closer than a few clocks (a program takes four bus cycles, an erase waits for its time), and one
+  -- more may wait (pp, pc) in case they do.
   process (clk)
   begin
     if rising_edge(clk) then
       cs <= cs(1 downto 0) & cmd_tgl;
       as <= as(1 downto 0) & any_tgl;
       we <= '0';
-      if mk_go = '1' then mp <= mk_piece; mc <= mk_cnt; any_i <= '1'; end if;
-      if clr = '1' then sw <= (others => '0'); any_i <= '0'; end if;
       if as(2) /= as(1) then any_i <= '0'; end if;
-      if sw(11) = '0' then
-        we <= '1'; din <= '0'; ad <= sw(10 downto 0); sw <= sw + 1;
-      elsif mc /= 0 and mk_go = '0' then
-        we <= '1'; din <= '1'; ad <= mp; mp <= mp + 1; mc <= mc - 1;
+      if clr = '1' then
+        sw <= (others => '0'); any_i <= '0'; mc <= (others => '0'); pc <= (others => '0'); st <= S_IDLE;
       else
-        case st is
-          when S_IDLE =>
-            if cs(2) /= cs(1) then ad <= unsigned(idx); st <= S_RD; end if;
-          when S_RD => st <= S_CAP;
-          when S_CAP =>
-            res_i <= dq; we <= '1'; din <= '0'; ack_i <= not ack_i; st <= S_IDLE;
-        end case;
+        if mk_go = '1' then
+          any_i <= '1';
+          if mc = 0 then mp <= mk_piece; mc <= mk_cnt;
+          else pp <= mk_piece; pc <= mk_cnt; end if;
+        end if;
+        if sw(11) = '0' then
+          we <= '1'; din <= '0'; ad <= sw(10 downto 0); sw <= sw + 1;
+        else
+          case st is
+            when S_IDLE =>
+              if mc /= 0 and mk_go = '0' then
+                we <= '1'; din <= '1'; ad <= mp; mp <= mp + 1; mc <= mc - 1;
+                if mc = 1 and pc /= 0 then mp <= pp; mc <= pc; pc <= (others => '0'); end if;
+              elsif mc = 0 and cs(2) /= cd then
+                ad <= unsigned(idx); st <= S_RD; cd <= cs(2);
+              end if;
+            when S_RD => st <= S_CAP;
+            when S_CAP =>
+              res_i <= dq; we <= '1'; din <= '0'; ack_i <= not ack_i; st <= S_IDLE;
+          end case;
+        end if;
       end if;
     end if;
   end process;
+
+  -- synthesis translate_off
+  process (clk)
+  begin
+    if rising_edge(clk) then
+      assert not (mk_go = '1' and mc /= 0 and pc /= 0) report "FAIL: dirty map: a third mark while two are in hand" severity error;
+    end if;
+  end process;
+  -- synthesis translate_on
 end architecture;

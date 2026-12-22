@@ -5,8 +5,8 @@
 -- status of its operation (autoselect ids, program error, erase toggle bits) instead of data while it is not in its read state: `ovr` says so, `ovr_q` is the byte.
 -- Types (ftype): 00 Am29F040B (512 KB, 64 KB sectors), 01 29F032B with A0/A1 swapped in autoselect (4 MB), 10 Spansion S29GL064N (8 MB, 128 sectors).
 -- Times are in CPU cycles of the machine (one per `cena`), VICE's values divided by SPEEDUP (a bench shortens them; the time window of the sector erase (50 cycles)
--- is not divided). Differences from VICE: the erase alarm is a counter; the erase mask holds the 128 sectors of the 8 MB chip (VICE's mask has 64 and writes beyond it);
--- a suspend (0xB0) is ignored while the sectors' $FF is on its way to the DDR2; the erase takes effect in the DDR2 over some milliseconds and the chip reports busy until it is there.
+-- is not divided). Differences from VICE: the erase alarm is a counter; the erase mask holds the 128 sectors of the 8 MB chip (VICE's mask is 8 bytes, 64 sectors, and writes beyond it); the mask is a distributed RAM;
+-- a suspend (0xB0) is ignored while the sectors' $FF is on its way to the DDR2; the erase takes effect in the DDR2 over some milliseconds and the chip reports busy until it is there (and the cache is empty again: the caller's fl_busy covers both).
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -44,7 +44,17 @@ architecture rtl of vc20_flash is
   signal st       : st_t := S_READ;
   signal base_auto : std_logic := '0';
   signal prog_byte : std_logic_vector(7 downto 0) := (others => '0');
-  signal emask    : std_logic_vector(127 downto 0) := (others => '0');
+  -- the erase mask, one bit per sector of the 8 MB chip (128): a distributed RAM (about four LUTs), not 128 flip-flops with their logic. Cleared by a sweep of 128 clocks
+  -- after a reset or an abort (a new erase command needs more than 128 clocks: six writes of a CPU cycle, 28 clocks each).
+  type em_t is array (0 to 127) of std_logic;
+  signal em       : em_t := (others => '0');
+  attribute ram_style : string;
+  attribute ram_style of em : signal is "distributed";
+  signal em_we, em_wd : std_logic := '0';
+  signal em_wa    : unsigned(6 downto 0) := (others => '0');
+  signal em_rq    : std_logic;
+  signal ea       : unsigned(6 downto 0);
+  signal emsw     : unsigned(7 downto 0) := x"80";
   signal ecount   : unsigned(7 downto 0) := (others => '0');
   signal tmr      : unsigned(26 downto 0) := (others => '0');
   signal tmr_on   : std_logic := '0';
@@ -115,7 +125,7 @@ begin
         end if;
       when S_PROGERR =>
         ovr <= '1';
-        ovr_q <= ((prog_byte xor x"80") and x"80") or (cyc(1) & "000000") or x"20";
+        ovr_q <= ((prog_byte xor x"80") and x"80") or ('0' & cyc(1) & "000000") or x"20";
       when S_STMO =>
         ovr <= '1'; ovr_q <= prog_byte;
       when S_SECT | S_CHIP | S_SUSP =>
@@ -124,22 +134,32 @@ begin
     end case;
   end process;
 
+  ea <= sc when scan = '1' else secn;
+  em_rq <= em(to_integer(ea));
+  process (clk)
+  begin
+    if rising_edge(clk) then
+      if em_we = '1' then em(to_integer(em_wa)) <= em_wd; end if;
+    end if;
+  end process;
+
   prog_now <= '1' when st = S_PROG else '0';
   busy <= '1' when st = S_STMO or st = S_SECT or st = S_CHIP or st = S_SUSP or ers_wait = '1' else '0';
 
   process (clk)
     variable base : st_t;
-    variable sn : integer;
   begin
     if rising_edge(clk) then
       fl_go <= '0'; fl_done <= '0'; mk_go <= '0';
+      em_we <= '0';
+      if emsw(7) = '0' then em_we <= '1'; em_wd <= '0'; em_wa <= emsw(6 downto 0); emsw <= emsw + 1; end if;
       fb_q <= fl_busy;
       if fb_q = '1' and fl_busy = '0' then fl_done <= '1'; end if;
       if cena = '1' then cyc <= cyc + 1; end if;
       if base_auto = '1' then base := S_AUTO; else base := S_READ; end if;
 
       if rst = '1' then
-        st <= S_READ; base_auto <= '0'; prog_byte <= (others => '0'); emask <= (others => '0'); ecount <= (others => '0');
+        st <= S_READ; base_auto <= '0'; prog_byte <= (others => '0'); emsw <= (others => '0'); ecount <= (others => '0');
         tmr_on <= '0'; scan <= '0';
       else
         -- the end of an erase's fill: the sector's mask bit goes, the next sector's time starts, or the chip is back in its base state
@@ -156,9 +176,9 @@ begin
 
         -- the scan for the lowest sector left in the mask (one clock per sector)
         if scan = '1' then
-          if emask(to_integer(sc)) = '1' then
+          if em_rq = '1' then
             scan <= '0';
-            emask(to_integer(sc)) <= '0';
+            em_we <= '1'; em_wd <= '0'; em_wa <= sc;
             ecount <= ecount - 1;
             fl_go <= '1'; fl_line <= shift_left(resize(sc, 20), 12);
             fl_cnt <= to_unsigned(4096, 20);
@@ -225,18 +245,16 @@ begin
                 if m1 = '1' and d = x"10" then
                   st <= S_CHIP; prog_byte <= (others => '0'); tmr <= t_chip(ftype); tmr_on <= '1';
                 elsif d = x"30" then
-                  sn := to_integer(secn);
-                  if emask(sn) = '0' then emask(sn) <= '1'; ecount <= ecount + 1; end if;
+                  if em_rq = '0' then em_we <= '1'; em_wd <= '1'; em_wa <= secn; ecount <= ecount + 1; end if;
                   prog_byte <= (others => '0'); st <= S_STMO; tmr <= T_TMO; tmr_on <= '1';
                 else
                   st <= base;
                 end if;
               when S_STMO =>
                 if d = x"30" then
-                  sn := to_integer(secn);
-                  if emask(sn) = '0' then emask(sn) <= '1'; ecount <= ecount + 1; end if;
+                  if em_rq = '0' then em_we <= '1'; em_wd <= '1'; em_wa <= secn; ecount <= ecount + 1; end if;
                 else
-                  st <= base; emask <= (others => '0'); ecount <= (others => '0'); tmr_on <= '0';
+                  st <= base; emsw <= (others => '0'); ecount <= (others => '0'); tmr_on <= '0';
                 end if;
               when S_SECT =>
                 if d = x"B0" and ers_wait = '0' and scan = '0' then st <= S_SUSP; tmr_on <= '0'; end if;

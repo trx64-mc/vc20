@@ -3,7 +3,8 @@
 -- RAM / battery memory selection (megacart.vhd is the first). The type is the register CART_TYPE (the numbers of VICE's .crt header: 1 Mega-Cart, 2 Behr Bonz,
 -- 3 Vic Flash Plugin, 4 UltiMem, 5 Final Expansion 3, 6 Rabbit, 7 Super Expander, 8 Mikro Assembler, 9 Write Now, 10 Minimon); all of them are built (0 is the plain type).
 -- 3, 4 and 5 are the flash cartridges (S11, S12): their flash and RAM are in the DDR2 behind vc20_cartmem, the chip's commands are vc20_flash, the pieces the machine
--- changed are in vc20_dirty for the app's write-back; CART_MAP b0 of the UltiMem says the 512 KB model.
+-- changed are in vc20_dirty for the app's write-back; CART_MAP b0 of the UltiMem says the 512 KB model. A fill (an erase, the clear of the RAM) ends with the cache
+-- emptied: the chip's busy covers the fill and the sweep of the cache, so that what it answers after an erase is never a line from before it.
 -- The machine side (vic20.vhd): the CPU's bus (address, R/W, data, the block and I/O selects, one clock per CPU cycle) in; out: which access reads the image
 -- (rom, with the byte), which one the cartridge's RAM or battery memory takes (ram, ramwr, nv: the arrays of the machine serve them), the cartridge's reset.
 -- `hold` is high while the image byte is not there: the caller takes the machine's clock enable away (vc20_core.vhd).
@@ -97,7 +98,7 @@ architecture rtl of vc20_cart is
   signal mk_piece : unsigned(10 downto 0);
   signal mk_cnt : unsigned(11 downto 0);
   signal f_rd, cm_rd, cm_wr, cm_inval : std_logic;
-  signal fill_go, fill_busy : std_logic;
+  signal fill_go, fill_busy, fill_end, fb_prev, cm_idle, cm_wbusy, fl_busy_in : std_logic := '0';
   signal fill_line, fill_cnt : unsigned(19 downto 0);
   signal fill_val : std_logic_vector(7 downto 0);
   signal en_q, clr_pend, clr_act, clr_hold, clr_go : std_logic := '0';
@@ -161,16 +162,24 @@ begin
   f_q   <= (fe_q and (7 downto 0 => fe_rr)) or (vf_q and (7 downto 0 => vf_rr)) or (um_q and (7 downto 0 => um_rr));
   ftype <= "01" when en_vf = '1' else "10" when (en_um = '1' and cart_map(0) = '0') else "00";
 
-  fl_rst   <= pwr_clr or not btn_rst_n;
+  fl_rst   <= pwr_clr or not btn_rst_n or um_soft;      -- the UltiMem's own reset (register 0 b6) resets the chip as VICE's vic_um_reset does
   fl_ev_rd <= cena and bus_wr_n and f_acc and f_fl;
   fl_ev_wr <= cena and not bus_wr_n and f_acc and f_fl;
   flash : entity work.vc20_flash
     generic map (SPEEDUP => SPEEDUP)
     port map (clk => clk, cena => cena, rst => fl_rst, ftype => ftype, ev_rd => fl_ev_rd, ev_wr => fl_ev_wr, a => f_a(22 downto 0), d => bus_data,
               ovr => fl_ovr, ovr_q => fl_ovr_q, sub3 => fl_sub3, prog_now => fl_prog_now, prog_ok => fl_prog_ok,
-              fl_go => fl_go, fl_line => fl_line, fl_cnt => fl_cnt, fl_busy => fill_busy, fl_done => fl_done,
+              fl_go => fl_go, fl_line => fl_line, fl_cnt => fl_cnt, fl_busy => fl_busy_in, fl_done => fl_done,
               mk_go => mk_go, mk_piece => mk_piece, mk_cnt => mk_cnt, busy => fl_busy_s);
-  flash_busy <= fl_busy_s or clr_pend or clr_act;
+  flash_busy <= fl_busy_s or clr_pend or clr_act or cm_wbusy;
+  -- the end of a fill: the cache is emptied at once, and the chip (or the RAM clear) is not done before that has been done, so that no read after the
+  -- erase finds a line from before it
+  process (clk)
+  begin
+    if rising_edge(clk) then fb_prev <= fill_busy; end if;
+  end process;
+  fill_end   <= fb_prev and not fill_busy;
+  fl_busy_in <= fill_busy or fill_end or not cm_idle;
   dirty : entity work.vc20_dirty
     port map (clk => clk, clr => pwr_clr, mk_go => mk_go, mk_piece => mk_piece, mk_cnt => mk_cnt, idx => dirty_idx, cmd_tgl => dirty_cmd, any_tgl => dirty_any_clr,
               res => dirty_res, ack_tgl => dirty_ack, any_q => dirty_any);
@@ -199,7 +208,7 @@ begin
   fill_line <= fl_line when fl_go = '1' else clr_line;
   fill_cnt  <= fl_cnt when fl_go = '1' else clr_cnt;
   fill_val  <= x"FF" when fl_go = '1' else x"00";
-  cm_inval  <= pwr_clr or fl_done;
+  cm_inval  <= pwr_clr or fill_end;
 
   -- the common DDR2 side: the type's image address (the modules are enabled one at a time, so the addresses are or-ed)
   img_rd   <= (mc_rom and is_mega) or plain_rom or bb_rom or rb_rom or mm_rom or se_rom or ma_rom or wn_rom;
@@ -215,7 +224,7 @@ begin
   cm_wr    <= cena and not bus_wr_n and f_acc and (not f_fl or fl_prog_now);
 
   mem : entity work.vc20_cartmem
-    port map (clk => clk, inval => cm_inval, rd => cm_rd, addr => cm_addr, dout => cm_byte, hold => cm_hold,
+    port map (clk => clk, inval => cm_inval, rd => cm_rd, addr => cm_addr, dout => cm_byte, hold => cm_hold, idle => cm_idle, wbusy => cm_wbusy,
               wr => cm_wr, wdata => bus_data, wprog => f_fl, prog_ok => fl_prog_ok,
               fill_go => fill_go, fill_line => fill_line, fill_cnt => fill_cnt, fill_val => fill_val, fill_busy => fill_busy,
               st_miss => st_miss, st_hold => st_hold,
@@ -229,4 +238,16 @@ begin
   nv       <= mc_nv and is_mega;
   soft_reset <= (mc_soft and is_mega) or bb_soft or um_soft;
   hold     <= cm_hold or clr_hold;
+
+  -- the bench's watch: the machine is never held for 20 ms (the longest honest hold is a 1 MB clear of the RAM, about 5 ms)
+  -- synthesis translate_off
+  process (clk)
+    variable n : integer := 0;
+  begin
+    if rising_edge(clk) then
+      if cm_hold = '1' or clr_hold = '1' then n := n + 1; else n := 0; end if;
+      assert n /= 1300000 report "FAIL: the machine has been held for 20 ms" severity error;
+    end if;
+  end process;
+  -- synthesis translate_on
 end architecture;
