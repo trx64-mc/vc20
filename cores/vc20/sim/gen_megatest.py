@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 """T350: the bench program of the Mega-Cart (tb_vc20_mega) and the model it is checked against. No Commodore ROM, no cartridge image of anybody.
 
-The 6502 program sits in the KERNAL window at $E000. It walks a table of 4 byte steps at $E100 (kept in RAM at $02FA/$02FB, advanced BEFORE a step is
-executed, so a step that resets the machine is not run twice):
+The 6502 program sits in the KERNAL window at $E000. It walks a table of 4 byte steps behind its code (kept in RAM at $02FA/$02FB, advanced BEFORE a step is
+executed, so a step that resets the machine is not run twice). Reads and writes go through a stub in RAM (STA abs / LDA abs), so no access has a dummy cycle:
     1 a_lo a_hi v    write v to a
-    2 a_lo a_hi v    read a, expect v; counts the reads in $02F4/5, the mismatches in $02F8, and keeps the first one in $02F0 got, $02F1 expected, $02F2/3 address
+    2 a_lo a_hi v    read a, expect v under the mask of the last step 7 ($FF otherwise); counts the reads in $02F4/5, the mismatches in $02F8, and keeps the first one in
+                     $02F0 got, $02F1 expected, $02F2/3 address
+    3 a_lo a_hi v    poll: read a until it is v (a flash status is never $FF); a poll that does not end counts as a mismatch
     4 - - -          park ($02FC = 1): the bench resets the machine as the reset key does, the program goes on at the next step
     5 - - -          park ($02FC = 3): the bench takes the cartridge out and puts it in again (a power cycle of the cartridge) and clears the RAM windows
+    6 n_lo n_hi -    delay: n loops of about 25 cycles
+    7 - - mask       the mask of the next read
+    8 s_lo s_hi -    burst: run the straight code at s (writes and reads back to back, so that a chip's time windows can be hit); it ends in a jump back
+    9 - - n          op n ($02FC = $10 + n): the bench does what its table says (the dirty map, the busy flag ...) and writes $02FC = 0
     0                end ($02FC = 2)
 The expected values come from the model below, written from VICE's src/vic20/cart/megacart.c (not from the VHDL), over a test image whose byte at offset o is
 img_byte(o) = ((o * 0x9E3779B1) mod 2^32) >> 24, so that a byte of the wrong bank or address shows. Writes vc20_megatest_pkg.vhd."""
@@ -79,6 +85,10 @@ MODE = sys.argv[2] if len(sys.argv) > 2 else "mega"
 # CART_TYPE (VICE's .crt number), CART_MAP (the plain type's blocks), RAM_EXT (the memory expansion the app writes: b0 $0400, b1 $2000, b2 $4000, b3 $6000, b4 $A000)
 KINDS = {"mega": (1, 0, 0), "plain": (0, 0x09, 0x06), "behr": (2, 0, 0x01), "rabbit": (6, 0, 0x06), "super": (7, 0, 0x06),
          "mikro": (8, 0, 0x06), "writenow": (9, 0, 0x06), "minimon": (10, 0, 0x06)}
+# the flash cartridges (T350 S11, S12): gen_flash.py has their models and scenarios; the same CART_TYPE / CART_MAP, the memory expansion all on (the cartridge takes it over)
+FLASH_KINDS = {"fe3": (5, 0, 0x1F), "fe3b": (5, 0, 0x1F), "fe3f": (5, 0, 0x1F), "vfp": (3, 0, 0x1F), "vfpf": (3, 0, 0x1F), "um": (4, 0, 0x1F), "umf": (4, 0, 0x1F),
+               "um5": (4, 1, 0x1F), "um5f": (4, 1, 0x1F)}
+KINDS.update(FLASH_KINDS)
 CART_TYPE, CART_MAP, RAM_EXT = KINDS[MODE]
 
 class Plain:
@@ -175,9 +185,54 @@ class WriteNow(Expansion):
         if not (0xA000 <= a < 0xC000 or 0x9800 <= a < 0x9C00): s.xwrite(a, v)
         return False
 
+class Burst:
+    """straight code of a step 8: the cycles are counted (the chip's windows are in cycles of the machine) and the reads are checked against the model by the same code
+    as a step 2. ops: ('w', a, v) ('r', a, e, mask) ('wait', n) ('fill', hi, k) ('check', hi, k)"""
+    def __init__(s): s.ops = []; s.cyc = 0; s.addr = None
+    def w(s, a, v): s.ops.append(('w', a, v)); s.cyc += 6
+    def r(s, a, e, mask=0xFF):
+        s.ops.append(('r', a, e, mask)); s.cyc += 12 if mask == 0xFF else 14
+    def wait(s, n): s.ops.append(('wait', n)); s.cyc += 5 * n + 1
+    def raw(s, code, cyc, fix=()): s.ops.append(('raw', bytes(code), cyc, tuple(fix))); s.cyc += cyc
+    def fill(s, hi, k): s.ops.append(('fill', hi, k)); s.cyc += 256 * 14
+    def check(s, hi, k): s.ops.append(('check', hi, k)); s.cyc += 256 * 21
+    def asm(s, A):
+        s.addr = A.base + len(A.code)
+        for o in s.ops:
+            if o[0] == 'w':
+                A.e(0xA9, o[2], 0x8D, o[1] & 0xFF, o[1] >> 8)
+            elif o[0] == 'r':
+                _, a, e, mask = o
+                fail = [0xA9, e, 0x85, 0xF9, 0xA9, a & 0xFF, 0x85, 0xFD, 0xA9, a >> 8, 0x85, 0xFE, 0xA5, 0xF5, 0x20, 0, 0]
+                if mask == 0xFF:
+                    A.e(0xAD, a & 0xFF, a >> 8, 0x85, 0xF5, 0xC9, e, 0xF0, len(fail))       # LDA a, STA $F5, CMP #e, BEQ ok
+                else:
+                    A.e(0xAD, a & 0xFF, a >> 8, 0x85, 0xF5, 0x29, mask, 0xC9, e & mask, 0xF0, len(fail))
+                p = len(A.code) + 15
+                A.e(*fail); A.absf.append((p, 'failsub'))
+            elif o[0] == 'raw':
+                base = len(A.code); A.e(*o[1])
+                for off, lab in o[3]: A.absf.append((base + off, lab))
+            elif o[0] == 'wait':
+                A.e(0xA2, o[1], 0xCA, 0xD0, 0xFD)
+            elif o[0] == 'fill':
+                A.e(0xA2, 0x00, 0x8A, 0x49, o[2], 0x9D, 0x00, o[1], 0xE8, 0xD0, 0xF7)
+            elif o[0] == 'check':
+                A.e(0xA2, 0x00, 0xBD, 0x00, o[1], 0x85, 0xF5, 0x8A, 0x49, o[2], 0xC5, 0xF5, 0xF0, 13,
+                    0x85, 0xF9, 0x86, 0xFD, 0xA9, o[1], 0x85, 0xFE, 0xA5, 0xF5, 0x20, 0, 0, 0xE8, 0xD0, 0xE4)
+                A.absf.append((len(A.code) - 5, 'failsub'))
+        A.jmp('loop')
+
+
 steps = []
-m = {"mega": Mega, "plain": Plain, "behr": BehrBonz, "rabbit": IoRom, "minimon": IoRom, "super": SuperExpander, "mikro": Mikro, "writenow": WriteNow}[MODE]()
+bursts = []                                  # the straight code of step 8: Burst objects of gen_flash.py, placed behind the program
+ops = []                                     # what the bench does for step 9: (kind, a, b, c); gen_flash.py says what the kinds are
+dstr = []                                    # the bench's expected answers of the dirty map checks, '0' / '1'
+touched = []                                 # (lo, hi) of the DDR2 bytes the scenario changed, for the final check of the whole DDR2 content
+mem_layout = None                            # (flash size, RAM base, RAM size, allocated size, speedup): set by gen_flash.py
+mem_model = None                             # the model's DDR2 content (bytearray): set by gen_flash.py
 nreads = 0
+m = {"mega": Mega, "plain": Plain, "behr": BehrBonz, "rabbit": IoRom, "minimon": IoRom, "super": SuperExpander, "mikro": Mikro, "writenow": WriteNow}.get(MODE, lambda: None)()
 def W(a, v):
     steps.append((1, a, v)); m.write(a, v)
 def R(a):
@@ -303,70 +358,143 @@ elif MODE == "writenow":
     for a in [0x9800, 0xA000, 0xBFFF, 0x2000, 0x4000]: R(a)
     PWR()
     for a in [0x9800, 0xA000, 0xBFFF, 0x2000, 0x4000, 0x9C00]: R(a)
+elif MODE in FLASH_KINDS:
+    import gen_flash
+    gen_flash.run(MODE, sys.modules[__name__])
 
 # ---- the 6502 program --------------------------------------------------------------------------------------------
-TABLE = 0xE100
-code = bytearray(); labels = {}; fix = []
-def emit(*b): code.extend(b)
-def label(n): labels[n] = len(code)
-def br(op, n): emit(op, 0); fix.append((len(code) - 1, n))
-def jmp(n): emit(0x4C, 0, 0); fix.append((len(code) - 2, n, 'abs'))
-emit(0x78, 0xD8, 0xA2, 0xFF, 0x9A)                               # SEI CLD LDX #$FF TXS
-emit(0xAD, 0xFF, 0x02, 0xC9, 0xA5); br(0xF0, 'cont')            # LDA $02FF CMP #$A5 BEQ cont
-emit(0xA9, 0xA5, 0x8D, 0xFF, 0x02)                               # first start: magic
-emit(0xA9, TABLE & 0xFF, 0x8D, 0xFA, 0x02, 0xA9, TABLE >> 8, 0x8D, 0xFB, 0x02)
-emit(0xA9, 0x00, 0x8D, 0xF8, 0x02, 0x8D, 0xF4, 0x02, 0x8D, 0xF5, 0x02)
-label('cont'); emit(0xA9, 0x00, 0x8D, 0xFC, 0x02)               # $02FC = 0
-label('loop')
-emit(0xAD, 0xFA, 0x02, 0x85, 0xFB, 0xAD, 0xFB, 0x02, 0x85, 0xFC) # pointer to $FB/$FC
-emit(0xA0, 0x00, 0xB1, 0xFB); br(0xF0, 'done')                  # LDY #0 LDA ($FB),Y BEQ done
-emit(0xAA)                                                       # TAX: the kind
-emit(0x18, 0xAD, 0xFA, 0x02, 0x69, 0x04, 0x8D, 0xFA, 0x02)       # pointer += 4, saved
-br(0x90, 'nc'); emit(0xEE, 0xFB, 0x02); label('nc')
-emit(0xC8, 0xB1, 0xFB, 0x85, 0xFD, 0xC8, 0xB1, 0xFB, 0x85, 0xFE, 0xC8, 0xB1, 0xFB)   # $FD/$FE = address, A = value
-emit(0xE0, 0x01); br(0xF0, 'wr')                                 # CPX #1 BEQ wr
-emit(0xE0, 0x04); br(0xF0, 'park1')
-emit(0xE0, 0x05); br(0xF0, 'park3')
-emit(0x85, 0xF9, 0xA0, 0x00, 0xB1, 0xFD)                         # STA $F9 LDY #0 LDA ($FD),Y
-emit(0xEE, 0xF4, 0x02); br(0xD0, 'nr'); emit(0xEE, 0xF5, 0x02); label('nr')
-emit(0xC5, 0xF9); br(0xF0, 'loop')                               # CMP $F9 BEQ loop
-emit(0xEE, 0xF8, 0x02, 0xAE, 0xF8, 0x02, 0xE0, 0x01); br(0xD0, 'loop')   # INC $02F8 LDX $02F8 CPX #1 BNE loop
-emit(0x8D, 0xF0, 0x02, 0xA5, 0xF9, 0x8D, 0xF1, 0x02, 0xA5, 0xFD, 0x8D, 0xF2, 0x02, 0xA5, 0xFE, 0x8D, 0xF3, 0x02); jmp('loop')
-label('wr'); emit(0xA0, 0x00, 0x91, 0xFD); jmp('loop')           # LDY #0 STA ($FD),Y
-label('park1'); emit(0xA9, 0x01, 0x8D, 0xFC, 0x02); jmp('spin')
-label('park3'); emit(0xA9, 0x03, 0x8D, 0xFC, 0x02); jmp('spin')
-label('done'); emit(0xA9, 0x02, 0x8D, 0xFC, 0x02)
-label('spin'); jmp('spin')
-for f in fix:
-    if len(f) == 3:
-        a = 0xE000 + labels[f[1]]; code[f[0]] = a & 0xFF; code[f[0] + 1] = a >> 8
-    else:
-        off = labels[f[1]] - (f[0] + 1)
-        assert -128 <= off < 128, f
-        code[f[0]] = off & 0xFF
-rom = bytearray(0x2000)
-rom[0:len(code)] = code
-assert len(code) < 0x100
-tab = bytearray()
-for k, a, v in steps:
-    tab += bytes([k, a & 0xFF, a >> 8, v])
-tab += bytes([0, 0, 0, 0])
-assert TABLE - 0xE000 + len(tab) < 0x1FFA, len(tab)
-rom[TABLE - 0xE000:TABLE - 0xE000 + len(tab)] = tab
-rom[0x1FFC], rom[0x1FFD] = 0x00, 0xE0
-rom[0x1FFA], rom[0x1FFB] = labels['spin'] & 0xFF, 0xE0
-rom[0x1FFE], rom[0x1FFF] = labels['spin'] & 0xFF, 0xE0
+class Asm:
+    def __init__(s, base):
+        s.base = base; s.code = bytearray(); s.labels = {}; s.rel = []; s.absf = []
+    def e(s, *b): s.code.extend(b)
+    def label(s, n): s.labels[n] = s.base + len(s.code)
+    def br(s, op, n): s.e(op, 0); s.rel.append((len(s.code) - 1, n))
+    def ab(s, op, n): s.e(op, 0, 0); s.absf.append((len(s.code) - 2, n))
+    def jmp(s, n): s.ab(0x4C, n)
+    def jsr(s, n): s.ab(0x20, n)
+    def resolve(s):
+        for pos, n in s.absf:
+            a = s.labels[n]; s.code[pos] = a & 0xFF; s.code[pos + 1] = a >> 8
+        for pos, n in s.rel:
+            off = s.labels[n] - (s.base + pos + 1)
+            assert -128 <= off < 128, (n, off)
+            s.code[pos] = off & 0xFF
 
+def build():
+    A = Asm(0xE000)
+    A.e(0x78, 0xD8, 0xA2, 0xFF, 0x9A)                                  # SEI CLD LDX #$FF TXS
+    A.e(0xAD, 0xFF, 0x02, 0xC9, 0xA5); A.br(0xF0, 'cont')            # LDA $02FF CMP #$A5 BEQ cont
+    A.e(0xA9, 0xA5, 0x8D, 0xFF, 0x02)                                  # first start: magic
+    A.e(0xA9, 0, 0x8D, 0xFA, 0x02); tab_lo = len(A.code) - 5           # the table's address, patched below
+    A.e(0xA9, 0, 0x8D, 0xFB, 0x02); tab_hi = len(A.code) - 5
+    A.e(0xA9, 0x00, 0x8D, 0xF8, 0x02, 0x8D, 0xF4, 0x02, 0x8D, 0xF5, 0x02)
+    A.label('cont')
+    A.e(0xA9, 0x00, 0x8D, 0xFC, 0x02, 0xA9, 0xFF, 0x85, 0xF6)         # $02FC = 0, the mask $FF
+    A.e(0xA9, 0x8D, 0x8D, 0xE0, 0x02, 0xA9, 0x60, 0x8D, 0xE3, 0x02)   # stub STA abs / RTS at $02E0
+    A.e(0xA9, 0xAD, 0x8D, 0xE4, 0x02, 0xA9, 0x60, 0x8D, 0xE7, 0x02)   # stub LDA abs / RTS at $02E4
+    A.label('loop')
+    A.e(0xAD, 0xFA, 0x02, 0x85, 0xFB, 0xAD, 0xFB, 0x02, 0x85, 0xFC)  # pointer to $FB/$FC
+    A.e(0xA0, 0x00, 0xB1, 0xFB); A.br(0xD0, 'go'); A.jmp('done')       # LDY #0 LDA ($FB),Y BNE go / done
+    A.label('go')
+    A.e(0xAA)                                                          # TAX: the kind
+    A.e(0x18, 0xAD, 0xFA, 0x02, 0x69, 0x04, 0x8D, 0xFA, 0x02)         # pointer += 4, saved
+    A.br(0x90, 'nc'); A.e(0xEE, 0xFB, 0x02); A.label('nc')
+    A.e(0xC8, 0xB1, 0xFB, 0x85, 0xFD, 0xC8, 0xB1, 0xFB, 0x85, 0xFE, 0xC8, 0xB1, 0xFB, 0x85, 0xF9)   # $FD/$FE = address, $F9 = value
+    for k, n in ((1, 'wr'), (2, 'rd'), (3, 'poll'), (4, 'park1'), (5, 'park3'), (6, 'dly'), (7, 'setm'), (8, 'burst'), (9, 'op')):
+        A.e(0xE0, k); A.br(0xD0, 'n%d' % k); A.jmp(n); A.label('n%d' % k)
+    A.jmp('done')
+    A.label('wr'); A.e(0xA5, 0xFD, 0x8D, 0xE1, 0x02, 0xA5, 0xFE, 0x8D, 0xE2, 0x02, 0xA5, 0xF9, 0x20, 0xE0, 0x02); A.jmp('loop')
+    A.label('rd'); A.e(0xA5, 0xFD, 0x8D, 0xE5, 0x02, 0xA5, 0xFE, 0x8D, 0xE6, 0x02, 0x20, 0xE4, 0x02)
+    A.e(0xEE, 0xF4, 0x02); A.br(0xD0, 'nr'); A.e(0xEE, 0xF5, 0x02); A.label('nr')
+    A.e(0x85, 0xF5, 0x25, 0xF6, 0x85, 0xF7, 0xA5, 0xF9, 0x25, 0xF6, 0xC5, 0xF7); A.br(0xF0, 'rdok')   # got and mask; expected and mask; CMP
+    A.e(0xA5, 0xF5); A.jsr('failsub')
+    A.label('rdok'); A.e(0xA9, 0xFF, 0x85, 0xF6); A.jmp('loop')
+    A.label('failsub')                                                 # A = the byte read, $F9 expected, $FD/$FE address; keeps X
+    A.e(0xEE, 0xF8, 0x02, 0xAC, 0xF8, 0x02, 0xC0, 0x01); A.br(0xD0, 'fr')
+    A.e(0x8D, 0xF0, 0x02, 0xA5, 0xF9, 0x8D, 0xF1, 0x02, 0xA5, 0xFD, 0x8D, 0xF2, 0x02, 0xA5, 0xFE, 0x8D, 0xF3, 0x02)
+    A.label('fr'); A.e(0x60)
+    A.label('poll'); A.e(0xA5, 0xFD, 0x8D, 0xE5, 0x02, 0xA5, 0xFE, 0x8D, 0xE6, 0x02, 0xA9, 0x00, 0x85, 0xF2, 0x85, 0xF3)
+    A.label('pl'); A.e(0x20, 0xE4, 0x02, 0xC5, 0xF9); A.br(0xF0, 'pdone')
+    A.e(0xE6, 0xF2); A.br(0xD0, 'pl'); A.e(0xE6, 0xF3); A.br(0xD0, 'pl'); A.jsr('failsub')
+    A.label('pdone'); A.jmp('loop')
+    A.label('park1'); A.e(0xA9, 0x01, 0x8D, 0xFC, 0x02); A.jmp('spin')
+    A.label('park3'); A.e(0xA9, 0x03, 0x8D, 0xFC, 0x02); A.jmp('spin')
+    A.label('dly'); A.e(0xA5, 0xFD, 0x05, 0xFE); A.br(0xD0, 'dl2'); A.jmp('loop')
+    A.label('dl2'); A.e(0xA5, 0xFD); A.br(0xD0, 'dl3'); A.e(0xC6, 0xFE); A.label('dl3'); A.e(0xC6, 0xFD); A.jmp('dly')
+    A.label('setm'); A.e(0xA5, 0xF9, 0x85, 0xF6); A.jmp('loop')
+    A.label('burst'); A.e(0x6C, 0xFD, 0x00)                            # JMP ($00FD)
+    A.label('op'); A.e(0xA5, 0xF9, 0x09, 0x10, 0x8D, 0xFC, 0x02)
+    A.label('ow'); A.e(0xAD, 0xFC, 0x02); A.br(0xD0, 'ow'); A.jmp('loop')
+    A.label('done'); A.e(0xA9, 0x02, 0x8D, 0xFC, 0x02)
+    A.label('spin'); A.jmp('spin')
+    for b in bursts: b.asm(A)
+    tab_at = A.base + len(A.code)
+    A.code[tab_lo + 1] = tab_at & 0xFF; A.code[tab_hi + 1] = tab_at >> 8
+    A.resolve()
+    tab = bytearray()
+    for k, a, v in steps:
+        if k == 8: a = a.addr
+        tab += bytes([k, a & 0xFF, a >> 8, v])
+    tab += bytes([0, 0, 0, 0])
+    rom = bytearray(0x2000)
+    rom[0:len(A.code)] = A.code
+    off = tab_at - 0xE000
+    assert off + len(tab) < 0x1FFA, (off, len(tab), len(steps))
+    rom[off:off + len(tab)] = tab
+    rom[0x1FFC], rom[0x1FFD] = 0x00, 0xE0
+    rom[0x1FFA], rom[0x1FFB] = A.labels['spin'] & 0xFF, A.labels['spin'] >> 8
+    rom[0x1FFE], rom[0x1FFF] = A.labels['spin'] & 0xFF, A.labels['spin'] >> 8
+    return rom, len(A.code), len(tab), tab_at
+
+rom, ncode, ntab, tab_addr = build()
+
+def runs_of(mem, spans):
+    """the DDR2 content the model ends with, as runs of one value over the spans the scenario touched"""
+    spans = sorted(spans); mer = []
+    for lo, hi in spans:
+        if mer and lo <= mer[-1][1]: mer[-1][1] = max(mer[-1][1], hi)
+        else: mer.append([lo, hi])
+    runs = []
+    for lo, hi in mer:
+        i = lo
+        while i < hi:
+            v = mem[i]; j = i + 1
+            while j < hi and mem[j] == v: j += 1
+            runs.append((i, j - i, v)); i = j
+    return runs
+
+def ints(name, vals):
+    vals = list(vals) or [0]
+    return ["  constant %s : int_arr(0 to %d) := (%s);" % (name, len(vals) - 1, ", ".join("%d => %d" % (i, v) for i, v in enumerate(vals)))]
+
+if mem_layout is None:
+    flash_size, ram_base, ram_size, alloc, speedup = 0x200000, 0x400000, 0, 0x200000, 1
+else:
+    flash_size, ram_base, ram_size, alloc, speedup = mem_layout
+runs = runs_of(mem_model, touched) if mem_model is not None else []
 out = ["-- generated by gen_megatest.py", "library ieee; use ieee.std_logic_1164.all; use ieee.numeric_std.all;",
        "package vc20_megatest_pkg is",
        "  type megarom_t is array (0 to 8191) of std_logic_vector(7 downto 0);",
+       "  type int_arr is array (natural range <>) of integer;",
        "  constant MEGA_READS : integer := %d;" % nreads,
        "  constant CART_TYPE : integer := %d;" % CART_TYPE,
        "  constant CART_MAP : integer := %d;" % CART_MAP,
        "  constant RAM_EXT : integer := %d;" % RAM_EXT,
        "  constant MEGA_STEPS : integer := %d;" % len(steps),
-       "  function img_byte(o : natural) return std_logic_vector;",
-       "  constant MEGA_KERNAL : megarom_t := ("]
+       "  constant TAB_ADDR : integer := %d;" % tab_addr,
+       "  constant BENCH_SPEEDUP : positive := %d;" % speedup,
+       "  constant FLASH_SIZE : integer := %d;" % flash_size,
+       "  constant RAM_BASE : integer := %d;" % ram_base,
+       "  constant RAM_SIZE : integer := %d;" % ram_size,
+       "  constant ALLOC : integer := %d;" % alloc,
+       "  constant N_RUNS : integer := %d;" % len(runs),
+       "  constant N_OPS : integer := %d;" % len(ops)]
+out += ints("RUN_LO", [r[0] for r in runs]) + ints("RUN_LEN", [r[1] for r in runs]) + ints("RUN_VAL", [r[2] for r in runs])
+out += ints("OP_KIND", [o[0] for o in ops]) + ints("OP_A", [o[1] for o in ops]) + ints("OP_B", [o[2] for o in ops]) + ints("OP_C", [o[3] for o in ops])
+out += ["  constant DSTR : string(1 to %d) := \"%s\";" % (max(len(dstr), 1), "".join(dstr) or "0"),
+        "  function img_byte(o : natural) return std_logic_vector;",
+        "  function garb(o : natural) return integer;",
+        "  constant MEGA_KERNAL : megarom_t := ("]
 out.append(",\n".join("    " + ", ".join('x"%02X"' % b for b in rom[i:i + 8]) for i in range(0, 0x2000, 8)))
 out += ["  );", "end package;", "package body vc20_megatest_pkg is",
         "  function img_byte(o : natural) return std_logic_vector is",
@@ -374,6 +502,14 @@ out += ["  );", "end package;", "package body vc20_megatest_pkg is",
         "  begin",
         "    p := to_unsigned(o, 32) * x\"9E3779B1\";",
         "    return std_logic_vector(p(31 downto 24));",
+        "  end function;",
+        "  function garb(o : natural) return integer is",
+        "    variable p : unsigned(63 downto 0);",
+        "    variable q : unsigned(31 downto 0);",
+        "  begin",
+        "    p := to_unsigned(o, 32) * x\"85EBCA6B\";",
+        "    q := p(31 downto 0) + x\"01234567\";",
+        "    return to_integer(q(31 downto 24));",
         "  end function;", "end package body;", ""]
 open(sys.argv[1] if len(sys.argv) > 1 else "vc20_megatest_pkg.vhd", "w").write("\n".join(out))
-print("steps %d, reads %d, program %d bytes, table %d bytes" % (len(steps), nreads, len(code), len(tab)), file=sys.stderr)
+print("steps %d, reads %d, program %d bytes, table %d bytes, %d bursts, %d ops, %d DDR2 runs" % (len(steps), nreads, ncode, ntab, len(bursts), len(ops), len(runs)), file=sys.stderr)

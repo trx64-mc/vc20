@@ -1,7 +1,10 @@
--- T350 S1-S3: the Mega-Cart in the machine. gen_megatest.py's program walks a script (register writes, reads with the value VICE's megacart.c gives, RAM, battery memory,
--- the reset key, a power cycle of the cartridge) against an image whose bytes name their address (img_byte), served by a model of the host's DDR2 port c_* with
--- the latency of its worst case (mig_arb: cart line max 706 ns with the worst video load; here 100, 350, 700, 800 ns in turn). The bench fails on any mismatch,
--- on a read of the DDR2 outside the image's 2 MB at 0x01000000, and on a run that does not end.
+-- T350 S1-S3, S10-S12: the cartridges in the machine. gen_megatest.py's program walks a script (register writes, reads with the value of VICE's source, RAM, battery memory,
+-- flash commands, the reset key, a power cycle of the cartridge) against an image whose bytes name their address (img_byte), served by a model of the host's DDR2 port c_*:
+-- reads with a latency from 50 ns to 870 ns (mig_arb: cart line max 706 ns with the worst video load), writes (cmd 000, c_wdf_wren, mask bit 1 = byte not written) taken
+-- at random, c_rdy low in stretches, one read at a time. The memory is the cartridge's window (flash, RAM) with garbage in the RAM at the start and in all the rest.
+-- The bench fails on any mismatch, on an access outside the window, on a hold that does not end (vc20_cart watches it), on a run that does not end, and at the end on any byte of the
+-- DDR2 that differs from the model's (gen_megatest.py's runs). Ops (step 9) are what only the bench can do: the dirty map's test and clear, also while the machine
+-- writes (a watch), the busy flag.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -36,12 +39,20 @@ architecture sim of tb_vc20_mega is
   signal c_addr   : std_logic_vector(26 downto 0);
   signal c_cmd    : std_logic_vector(2 downto 0);
   signal c_en     : std_logic;
-  signal c_rdy    : std_logic := '1';
+  signal c_rdy    : std_logic;
+  signal ok_s     : std_logic := '1';
   signal c_rd_data : std_logic_vector(127 downto 0) := (others => '0');
   signal c_rd_valid : std_logic := '0';
+  signal c_wdf_data : std_logic_vector(127 downto 0);
+  signal c_wdf_mask : std_logic_vector(15 downto 0);
+  signal c_wdf_wren : std_logic;
   signal ddr_errors : integer := 0;
   signal ddr_lines  : integer := 0;
+  signal ddr_writes : integer := 0;
+  signal ddr_acc    : integer := 0;
   signal ddr_maxlat : integer := 0;
+  signal chk_req, chk_done : std_logic := '0';
+  signal chk_bad    : integer := 0;
 begin
   sys_clk <= not sys_clk after 15.859 ns when not done;
   cpu_clk <= not cpu_clk after 5 ns when not done;
@@ -55,6 +66,7 @@ begin
   port_wdata <= b_wdata when b_req = '1' else win_wdata;
 
   dut : entity work.vc20_core
+    generic map (SPEEDUP => BENCH_SPEEDUP)
     port map (
       sys_clk => sys_clk, sys_rst => sys_rst, cpu_clk => cpu_clk, mclk => mclk,
       reset_req => reset_req, halt_req => '0', halted => open,
@@ -72,43 +84,98 @@ begin
       cw_ack => open, cw_irq => open, px_we => open, px_re => open, px_rdata => x"00",
       px_ev_vsync => '0', px_ev_flip => '0', build => x"00000000", ddr_cal => (others => '0'),
       ui_clk => ui_clk, ui_rst => ui_rst,
-      c_addr => c_addr, c_cmd => c_cmd, c_en => c_en, c_rdy => c_rdy, c_rd_data => c_rd_data, c_rd_valid => c_rd_valid);
+      c_addr => c_addr, c_cmd => c_cmd, c_en => c_en, c_rdy => c_rdy, c_rd_data => c_rd_data, c_rd_valid => c_rd_valid,
+      c_wdf_data => c_wdf_data, c_wdf_mask => c_wdf_mask, c_wdf_wren => c_wdf_wren);
 
-  -- the host's DDR2 port as a model: one read at a time, answered after a latency from a table (ns), the data from img_byte
+  -- the host's DDR2 port as a model (mig_arb's c_*: command and data at once, c_rdy only while c_en, one read at a time, strict order): the memory is the
+  -- cartridge's window at 0x01000000 and all that follows it up to ALLOC, flash from img_byte and the rest garbage; a write takes the bytes whose mask bit is 0
+  c_rdy <= c_en and ok_s;
   ddr : process (ui_clk)
-    type lat_t is array (0 to 3) of integer;
-    constant LAT : lat_t := (100, 350, 700, 800);
-    variable busy : boolean := false;
-    variable cnt, k, waited : integer := 0;
-    variable base : integer;
-    variable v : std_logic_vector(127 downto 0);
+    type mem_t is array (natural range <>) of integer range 0 to 255;
+    type mem_p is access mem_t;
+    variable mem, ref : mem_p;
+    variable inited : boolean := false;
+    variable lf : unsigned(31 downto 0) := x"1234ABCD";
+    variable stall : integer := 0;
+    variable rd_busy : boolean := false;
+    variable cnt, waited, base, rel, v, bad : integer := 0;
+    variable line : std_logic_vector(127 downto 0);
+    variable seen_chk : std_logic := '0';
+    variable inwin : boolean;
   begin
     if rising_edge(ui_clk) then
+      if not inited then
+        mem := new mem_t(0 to ALLOC - 1); ref := new mem_t(0 to ALLOC - 1);
+        for o in 0 to ALLOC - 1 loop
+          if o < FLASH_SIZE then v := to_integer(unsigned(img_byte(o))); else v := garb(o); end if;
+          mem(o) := v; ref(o) := v;
+        end loop;
+        for r in 0 to N_RUNS - 1 loop
+          if N_RUNS > 0 then
+            for o in RUN_LO(r) to RUN_LO(r) + RUN_LEN(r) - 1 loop ref(o) := RUN_VAL(r); end loop;
+          end if;
+        end loop;
+        inited := true;
+      end if;
       c_rd_valid <= '0';
-      if not busy then
-        c_rdy <= '1';
-        if c_en = '1' and c_rdy = '1' then
-          base := to_integer(unsigned(c_addr)) * 2;
-          if c_cmd /= "001" or base < 16#01000000# or base >= 16#01200000# or (base mod 16) /= 0 then
-            report "FAIL DDR2: access " & integer'image(base) & " cmd " & integer'image(to_integer(unsigned(c_cmd))) & " outside the image" severity error;
+      -- the command that is taken at this edge
+      if c_en = '1' and c_rdy = '1' then
+        base := to_integer(unsigned(c_addr)) * 2;
+        rel := base - 16#01000000#;
+        inwin := (rel >= 0 and rel + 16 <= FLASH_SIZE) or (rel >= RAM_BASE and rel + 16 <= RAM_BASE + RAM_SIZE);
+        ddr_acc <= ddr_acc + 1;
+        if (c_cmd /= "001" and c_cmd /= "000") or not inwin or (rel mod 16) /= 0 or (c_cmd = "000" and c_wdf_wren = '0') or (c_cmd = "001" and c_wdf_wren = '1') then
+          report "FAIL DDR2: access " & integer'image(base) & " cmd " & integer'image(to_integer(unsigned(c_cmd))) & " wren " & std_logic'image(c_wdf_wren) &
+                 " outside the window or malformed" severity error;
+          ddr_errors <= ddr_errors + 1;
+        elsif c_cmd = "000" then
+          for k in 0 to 15 loop
+            if c_wdf_mask(k) = '0' then mem(rel + k) := to_integer(unsigned(c_wdf_data(8 * k + 7 downto 8 * k))); end if;
+          end loop;
+          ddr_writes <= ddr_writes + 1;
+        else
+          if rd_busy then
+            report "FAIL DDR2: a read taken while another is open" severity error;
             ddr_errors <= ddr_errors + 1;
           end if;
-          busy := true; c_rdy <= '0';
-          cnt := (LAT(k) * 1000) / 6667 / 2; waited := 0;
-          if cnt < 1 then cnt := 1; end if;
-          k := (k + 1) mod 4;
+          for k in 0 to 15 loop line(8 * k + 7 downto 8 * k) := std_logic_vector(to_unsigned(mem(rel + k), 8)); end loop;
+          rd_busy := true; waited := 0;
+          lf := lf(30 downto 0) & (lf(31) xor lf(21) xor lf(1) xor lf(0));
+          case to_integer(lf(3 downto 0)) is
+            when 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 => cnt := 8 + to_integer(lf(8 downto 4)) / 2;        -- 55 ... 160 ns
+            when 10 | 11 | 12 | 13 | 14 => cnt := 40 + to_integer(lf(9 downto 4));                           -- 270 ... 700 ns
+            when others => cnt := 100 + to_integer(lf(9 downto 4)) / 2;                                       -- 670 ... 870 ns
+          end case;
         end if;
-      else
+      elsif rd_busy then
         waited := waited + 1;
-        cnt := cnt - 1;
-        if cnt <= 0 then
-          for i in 0 to 15 loop
-            v(8 * i + 7 downto 8 * i) := img_byte(base - 16#01000000# + i);
-          end loop;
-          c_rd_data <= v; c_rd_valid <= '1'; busy := false;
+        if waited >= cnt then
+          c_rd_data <= line; c_rd_valid <= '1'; rd_busy := false;
           ddr_lines <= ddr_lines + 1;
-          if waited * 13 > ddr_maxlat then ddr_maxlat <= waited * 13; end if;
+          if waited * 7 > ddr_maxlat then ddr_maxlat <= waited * 7; end if;
         end if;
+      end if;
+      -- the next clock's permission: mostly on, stretches off
+      lf := lf(30 downto 0) & (lf(31) xor lf(21) xor lf(1) xor lf(0));
+      if stall > 0 then
+        stall := stall - 1; ok_s <= '0';
+      elsif lf(7 downto 0) < 8 then
+        stall := to_integer(lf(12 downto 8)); ok_s <= '0';
+      else
+        ok_s <= lf(2) or lf(5) or lf(9);
+      end if;
+      -- the check of the whole content against the model's runs
+      if chk_req /= seen_chk then
+        seen_chk := chk_req; bad := 0;
+        for o in 0 to ALLOC - 1 loop
+          if mem(o) /= ref(o) then
+            if bad < 8 then
+              report "FAIL DDR2 content at " & integer'image(o) & " (0x" & to_hstring(to_unsigned(o, 24)) & "): " & integer'image(mem(o)) & " expected " & integer'image(ref(o)) severity error;
+            end if;
+            bad := bad + 1;
+          end if;
+        end loop;
+        chk_bad <= bad; chk_done <= chk_req;
       end if;
     end if;
   end process;
@@ -153,8 +220,93 @@ begin
     begin
       for a in lo to hi loop pwrite('0', a, x"00"); end loop;
     end procedure;
+    -- the dirty map: test the piece and clear it (CART_DIRTY_IDX, CART_DIRTY_CMD b0), wait for the answer, b0 = the piece was marked
+    procedure dtest (p : integer; r : out boolean) is
+      variable q, n : integer := 0;
+    begin
+      cwwrite(16#0D8#, p mod 256); cwwrite(16#0D9#, p / 256); cwwrite(16#0DA#, 1);
+      loop
+        cwread(16#0DA#, q);
+        exit when (q / 4) mod 2 = 0 or n > 300;
+        n := n + 1;
+      end loop;
+      if n > 300 then
+        report "FAIL: the dirty map does not answer" severity error; fails := fails + 1;
+      end if;
+      r := (q mod 2) = 1;
+    end procedure;
+    variable seen : boolean_vector(0 to 2047) := (others => false);
+    variable watching : boolean := false;
+    variable w_lo, w_cnt : integer := 0;
+    variable mark_acc : integer := 0;
     variable lo, hi : integer;
     variable miss, hold : integer;
+    variable q : integer;
+    procedure sweep is
+      variable r : boolean;
+    begin
+      for i in 0 to w_cnt - 1 loop
+        dtest(w_lo + i, r);
+        if r then seen(w_lo + i) := true; end if;
+      end loop;
+    end procedure;
+    procedure do_op (k : integer) is
+      variable r : boolean;
+      variable n : integer;
+    begin
+      case OP_KIND(k) is
+        when 1 =>                         -- dirty map: pieces A .. A + B - 1 tested and cleared, DSTR from C has what they must say
+          for i in 0 to OP_B(k) - 1 loop
+            dtest(OP_A(k) + i, r);
+            if r /= (DSTR(OP_C(k) + i + 1) = '1') then
+              report "FAIL dirty map: piece " & integer'image(OP_A(k) + i) & " says " & boolean'image(r) & " (op " & integer'image(k) & ")" severity error;
+              fails := fails + 1;
+            end if;
+          end loop;
+        when 2 =>                         -- the "any" flag is A, and B = 1 clears it (and it must read 0 then)
+          cwread(16#0DA#, q);
+          if ((q / 2) mod 2) /= OP_A(k) then
+            report "FAIL dirty map: the any flag reads " & integer'image((q / 2) mod 2) & " (op " & integer'image(k) & ")" severity error; fails := fails + 1;
+          end if;
+          if OP_B(k) = 1 then
+            cwwrite(16#0DA#, 2);
+            wait for 1 us;
+            cwread(16#0DA#, q);
+            if ((q / 2) mod 2) /= 0 then
+              report "FAIL dirty map: the any flag does not clear (op " & integer'image(k) & ")" severity error; fails := fails + 1;
+            end if;
+          end if;
+        when 3 =>                         -- watch pieces A .. A + B - 1 while the machine goes on: every test also clears
+          w_lo := OP_A(k); w_cnt := OP_B(k); seen := (others => false); watching := true;
+        when 4 =>                         -- end of the watch: the flash is quiet, two more sweeps, what was seen must be what DSTR from C says
+          sweep; sweep; watching := false;
+          for i in 0 to w_cnt - 1 loop
+            if seen(w_lo + i) /= (DSTR(OP_C(k) + i + 1) = '1') then
+              report "FAIL dirty watch: piece " & integer'image(w_lo + i) & " seen " & boolean'image(seen(w_lo + i)) & " (op " & integer'image(k) & ")" severity error;
+              fails := fails + 1;
+            end if;
+          end loop;
+        when 5 =>                         -- the flash busy flag is A
+          cwread(16#0DA#, q);
+          if ((q / 8) mod 2) /= OP_A(k) then
+            report "FAIL: the busy flag reads " & integer'image((q / 8) mod 2) & " (op " & integer'image(k) & ")" severity error; fails := fails + 1;
+          end if;
+        when 6 =>                         -- wait for the flash to be idle
+          n := 0;
+          loop
+            cwread(16#0DA#, q);
+            exit when (q / 8) mod 2 = 0 or n > 20000;
+            n := n + 1; wait for 5 us;
+          end loop;
+          if n > 20000 then report "FAIL: the flash stays busy" severity error; fails := fails + 1; end if;
+        when 7 => mark_acc := ddr_acc;    -- the DDR2 access count now
+        when 8 =>                         -- ... and nothing since (A = 0), or something (A = 1)
+          if (ddr_acc /= mark_acc) /= (OP_A(k) = 1) then
+            report "FAIL: " & integer'image(ddr_acc - mark_acc) & " DDR2 accesses since the mark (op " & integer'image(k) & ")" severity error; fails := fails + 1;
+          end if;
+        when others => report "FAIL: op " & integer'image(k) & " is not known" severity error; fails := fails + 1;
+      end case;
+    end procedure;
   begin
     wait for 200 ns;
     sys_rst <= '0';
@@ -167,18 +319,28 @@ begin
     cwwrite(16#0D0#, 1);
     wait for 2 us;
     reset_req <= '0';
-    for poll in 0 to 4000 loop
-      wait for 50 us;
+    for poll in 0 to 400000 loop
+      if watching then sweep; else wait for 50 us; end if;
       dmaread(16#02FC#, v);
+      if poll mod 2000 = 1999 then                    -- where the program is (every 100 ms)
+        dmaread(16#02FA#, v); dmaread(16#02FB#, w); t := to_integer(unsigned(w)) * 256 + to_integer(unsigned(v));
+        report "at " & time'image(now) & ": step " & integer'image((t - TAB_ADDR) / 4) & " of " & integer'image(MEGA_STEPS);
+        dmaread(16#02FC#, v);
+      end if;
       if v = x"01" then                 -- the reset key
         reset_req <= '1'; wait for 2 us; reset_req <= '0'; wait for 600 us;
       elsif v = x"03" then              -- the cartridge out and in, the RAM windows cleared by the app
         reset_req <= '1';
         cwwrite(16#0D0#, 0); cwwrite(16#0D0#, 3); wait for 1 us; cwwrite(16#0D0#, 1);
-        clear_range(16#2000#, 16#7FFF#); clear_range(16#A000#, 16#BFFF#); clear_range(16#0400#, 16#0FFF#); clear_range(16#9800#, 16#9FFF#);
+        if RAM_SIZE = 0 then
+          clear_range(16#2000#, 16#7FFF#); clear_range(16#A000#, 16#BFFF#); clear_range(16#0400#, 16#0FFF#); clear_range(16#9800#, 16#9FFF#);
+        end if;
         wait for 2 us; reset_req <= '0'; wait for 600 us;
       elsif v = x"02" then
         exit;
+      elsif unsigned(v) >= 16 then      -- an op: done, then the program is let go
+        do_op(to_integer(unsigned(v)) - 16);
+        pwrite('0', 16#02FC#, x"00");
       end if;
     end loop;
     dmaread(16#02FC#, v);
@@ -196,11 +358,28 @@ begin
       dmaread(16#02F2#, v); dmaread(16#02F3#, w);
       report "first at " & integer'image(to_integer(unsigned(w)) * 256 + to_integer(unsigned(v))) severity error;
     end if;
+    if CART_TYPE >= 3 and CART_TYPE <= 5 then                    -- the flash cartridges: idle, then the whole DDR2 against the model
+      wait for 300 us;
+      q := 0;
+      loop
+        cwread(16#0DA#, w_cnt);
+        exit when (w_cnt / 8) mod 2 = 0 or q > 40000;
+        q := q + 1; wait for 5 us;
+      end loop;
+      if q > 40000 then report "FAIL: the flash stays busy at the end" severity error; fails := fails + 1; end if;
+      wait for 50 us;
+      chk_req <= not chk_req;
+      wait until chk_done = chk_req;
+      if chk_bad /= 0 then
+        report "FAIL: " & integer'image(chk_bad) & " bytes of the DDR2 differ from the model" severity error; fails := fails + 1;
+      end if;
+    end if;
     if ddr_errors /= 0 then fails := fails + 1; end if;
+    if RAM_SIZE = 0 and ddr_writes /= 0 then report "FAIL: a read only image was written to" severity error; fails := fails + 1; end if;
     cwread(16#0D4#, lo); cwread(16#0D5#, hi); miss := hi * 256 + lo;
     cwread(16#0D6#, lo); cwread(16#0D7#, hi); hold := hi * 256 + lo;
-    report "ok   " & integer'image(MEGA_READS) & " reads, " & integer'image(ddr_lines) & " lines fetched (" & integer'image(miss) & " counted), held " & integer'image(hold * 256) &
-           " clocks, DDR2 model latency up to " & integer'image(ddr_maxlat) & " ns";
+    report "ok   " & integer'image(MEGA_READS) & " reads, " & integer'image(ddr_lines) & " lines fetched (" & integer'image(miss) & " counted), " & integer'image(ddr_writes) &
+           " DDR2 writes, held " & integer'image(hold * 256) & " clocks, DDR2 model latency up to " & integer'image(ddr_maxlat) & " ns";
     if fails = 0 then report "PASS tb_vc20_mega"; else report "FAILED tb_vc20_mega: " & integer'image(fails) severity error; end if;
     done <= true;
     wait;
