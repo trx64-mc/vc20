@@ -1023,9 +1023,9 @@ int main()
         CHECK_EQ(r.menu.action(".rom", 0, "/usb0/games/dos.rom", &res), OPE_OK);
         CHECK(r.io.dm.rom() == pattern(11, 32768));
         // the media slot's eject is the library's
-        CHECK_STR(vc20_desc.media[1].eject_op, "drive.eject");
-        CHECK_STR(vc20_desc.media[1].state, "drive.drive_a.image");
-        CHECK_EQ(ops_run_bound(&r.c, vc20_desc.media[1].eject_op, vc20_desc.media[1].eject_bind, vc20_desc.media[1].neject_bind, 0, &res), OPE_OK);
+        CHECK_STR(vc20_desc.media[2].eject_op, "drive.eject");
+        CHECK_STR(vc20_desc.media[2].state, "drive.drive_a.image");
+        CHECK_EQ(ops_run_bound(&r.c, vc20_desc.media[2].eject_op, vc20_desc.media[2].eject_bind, vc20_desc.media[2].neject_bind, 0, &res), OPE_OK);
         CHECK(r.image() == 0);
     }
 

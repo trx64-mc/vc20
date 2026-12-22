@@ -4,6 +4,7 @@ area F1 Home
     task Reset (closes the menu)
     task Reload ROMs, reset (closes the menu)
     media Program
+    media Cartridge
     media Drive {Drive Bus ID}:
     fixed Save as config...
     fixed Load config...
@@ -21,7 +22,15 @@ area F3 Library
       filetype .g71: Mount Disk | Mount Disk Read Only | Mount Disk Unlinked | Run Disk
       filetype .d81: Mount Disk | Mount Disk Read Only | Run Disk | Browse Disk
         inside .prg: Mount & Run | Real Run
-      filetype .rom: Set as 1541 ROM
+      filetype .rom: Set as 1541 ROM | Insert cartridge
+      filetype .crt: Insert cartridge
+      filetype .bin: Insert cartridge
+      filetype .a0: Insert cartridge
+      filetype .20: Insert cartridge
+      filetype .40: Insert cartridge
+      filetype .60: Insert cartridge
+      filetype .70: Insert cartridge
+      filetype .b0: Insert cartridge
 area F5 VIC-20
   tab 1 VIC-20
     setting Memory Expansion = Unexpanded | +3K | +8K | +16K | +24K | +3K +24K | +3K +24K +8K at $A000 (default Unexpanded, at next reset)

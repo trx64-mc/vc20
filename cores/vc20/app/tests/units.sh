@@ -12,7 +12,7 @@ INC_VC20=(-DTEST_APP_VC20=1 -I"$TESTS_VC20" -DGOLDEN_DIR=\"$TESTS_VC20/golden\" 
 for i in "${INC[@]}"; do case "$i" in "-I$T/drv"|-DGOLDEN_DIR=*) ;; *) INC_VC20+=("$i") ;; esac; done
 vc20app() { local INC=("${INC_VC20[@]}") CORE_TESTS="$TESTS_VC20" CA_APP=vc20 APPLIB="$VC20LIB"; "$@"; }
 # T83 (the VIC-20 on the generic application): the descriptor against a model of the register block and the ROM aperture; the PRG job (cbm_run.cc) is shared with the 264
-VC20="vc20.cc cbm_run.cc cbm_prg.cc freeze.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $DRV $BASEL"
+VC20="vc20.cc vc20_cart.cc cbm_run.cc cbm_prg.cc freeze.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $DRV $BASEL"
 vc20app run vc20 test_vc20.cc $VC20
 # the drive library of the Commodore cores: written back before eject and replacement, a track the file did not take is written again, an unlinked disk stops nothing
 vc20app control drv_mount_settle d1541_drive.cc '/T180 D1, D4: what the head wrote/s/settle();/(void)0;/' test_cbm1541.cc $VC20
