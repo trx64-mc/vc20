@@ -344,6 +344,7 @@ module layer2_vc20 #(
         .dbg_re(dbg_re && dbg_trx_sel), .dbg_addr(dbg_addr[11:0]), .j_rdata(trx_j_rdata), .j_rvalid(trx_j_rvalid),
         .e_addr(e_addr), .e_cmd(e_cmd), .e_en(e_en), .e_rdy(e_rdy), .e_wdf_data(e_wdf_data), .e_wdf_mask(e_wdf_mask),
         .e_wdf_wren(e_wdf_wren),
+        .c_addr(c_addr[26:0]), .c_cmd(c_cmd), .c_en(c_en), .c_rdy(c_rdy), .c_rd_data(c_rd_data), .c_rd_valid(c_rd_valid),
         .tp_read_pin(c2n_read_i), .tp_sense_pin(c2n_sense_i), .tp_motor_on(tp_motor_on), .tp_write(tp_write), .tp_pin(tp_pin),
         .pot_x(pot_x), .pot_y(pot_y), .pot_cyc(pot_cyc), .pot_pins(pot_pins)
     );
@@ -362,6 +363,7 @@ module layer2_vc20 #(
     assign c64_halted = vc_halted;
     assign c64_leds = {4'b0000, vc_running};
 
+    // c_* (the host's real-time DDR2 port) is the cartridge image's (T350, vc20_cartmem); the rest below is idle
     // idle values of everything the VC-20 does not use (the decoupler's values, top.v)
     assign SLOT_ADDRDIR = 1'b1;
     assign SLOT_ADDROEn = 1'b1;
@@ -378,9 +380,6 @@ module layer2_vc20 #(
     assign ap_req = 'd0;
     assign ap_wdata = 'd0;
     assign c64_ce = 1'b1;
-    assign c_addr = 'd0;
-    assign c_cmd = 'd0;
-    assign c_en = 'd0;
     assign c_wdf_data = 'd0;
     assign c_wdf_mask = 'd0;
     assign c_wdf_wren = 'd0;

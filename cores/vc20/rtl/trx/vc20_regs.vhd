@@ -14,6 +14,10 @@
 --   0B0 TAPE_PIN RW   b0 MOTOR pin driven, b1 WRITE pin driven, b4 the datasette's READ and SENSE pins are the VIC-20's inputs (reset 0 = every pin released), as PET_TAPE_PIN
 --   0B4 POT_PINS RW   T269: b0 PADDLE_DIS driven, b1 its level, b2 PADDLE_ADJ driven, b3 its level in the discharge phase of the core's POT counter; b4-b7 the same
 --                     in its count phase (reset 0 = both released; cores/vc20/pot_port.v pot_pins in layer2_vc20.v)
+--   0D0 CART_CTRL RW  T350: b0 a cartridge is in the slot, b1 power cycle of the cartridge (a rising edge clears its registers, its battery memory switch and the
+--                     image cache; the app pulses it at every insert and eject)
+--   0D1 CART_TYPE RW  the cartridge's type, VICE's .crt numbers (1 Mega-Cart ... 10 Minimon); a type not built is an empty slot
+--   0D4-0D5 CART_MISS R   image cache lines fetched from the DDR2 (bring-up)   0D6-0D7 CART_HOLD R   clocks the machine was held for them, / 256
 --   0A4 STATUS   R    b0 machine in reset, b1 halted, b2 the machine runs NTSC (the standard in force since the last reset)
 --   0A8-0A9 FRAMES    R   frame counter (low 16 bits)
 --   0AC-0AD CPUADDR   R   the CPU's address bus (a sample, read twice to be sure)
@@ -49,6 +53,10 @@ entity vc20_regs is
     ev_frame : in  std_logic;                       -- a VIC-20 frame is complete in the frame buffer (synchronised by the caller)
     -- the core's side (the values cross from and to sys_clk through the caller's synchronisers)
     ctrl     : out std_logic_vector(7 downto 0);
+    cart_ctrl : out std_logic_vector(7 downto 0);
+    cart_type : out std_logic_vector(7 downto 0);
+    cart_miss : in  std_logic_vector(15 downto 0);
+    cart_hold : in  std_logic_vector(15 downto 0);
     ram_ext  : out std_logic_vector(4 downto 0);
     ram_ro   : out std_logic_vector(4 downto 0);
     fb_base  : out std_logic_vector(31 downto 0);
@@ -84,6 +92,10 @@ architecture rtl of vc20_regs is
   constant R_MACHINE_CPU_ADDR : integer := 16#0AC#;
   constant R_TAPE_TAPE_PIN : integer := 16#0B0#;
   constant R_POT_POT_PINS : integer := 16#0B4#;
+  constant R_CART_CART_CTRL : integer := 16#0D0#;
+  constant R_CART_CART_TYPE : integer := 16#0D1#;
+  constant R_CART_CART_MISS : integer := 16#0D4#;
+  constant R_CART_CART_HOLD : integer := 16#0D6#;
   constant R_VIDEO_FB_LATEST : integer := 16#0C0#;
   constant R_VIDEO_FRAME_SEQ : integer := 16#0C1#;
   constant R_VIDEO_FB_OVERRUNS : integer := 16#0C2#;
@@ -91,6 +103,8 @@ architecture rtl of vc20_regs is
   constant R_VIDEO_FB_STRIDE : integer := 16#0C8#;
   -- <<< generated
   signal ctrl_r   : std_logic_vector(7 downto 0) := x"00";
+  signal cctl_r, ctyp_r : std_logic_vector(7 downto 0) := x"00";
+  signal m_a, m_b, m_q, h_a, h_b, h_q : std_logic_vector(15 downto 0) := (others => '0');
   signal ext_r    : std_logic_vector(4 downto 0) := (others => '0');
   signal tpin_r   : std_logic_vector(7 downto 0) := (others => '0');
   signal sys_r    : std_logic_vector(7 downto 0) := (others => '0');
@@ -122,6 +136,8 @@ begin
   px_we <= we and not win when page = x"6" else '0';
   px_re <= re and not win when page = x"6" else '0';
   ctrl    <= ctrl_r;
+  cart_ctrl <= cctl_r;
+  cart_type <= ctyp_r;
   ram_ext <= ext_r;
   tape_pin <= tpin_r;
   pot_pins <= potp_r;
@@ -143,6 +159,8 @@ begin
       l_a <= fb_latest; l_b <= l_a; if l_a = l_b then l_q <= l_b; end if;
       n_a <= fb_seq; n_b <= n_a; if n_a = n_b then n_q <= n_b; end if;
       o_a <= fb_over; o_b <= o_a; if o_a = o_b then o_q <= o_b; end if;
+      m_a <= cart_miss; m_b <= m_a; if m_a = m_b then m_q <= m_b; end if;
+      h_a <= cart_hold; h_b <= h_a; if h_a = h_b then h_q <= h_b; end if;
       cause <= cause or ev;
       ack_r <= '0';
       if (re = '1' or we = '1') then ack_r <= '1'; end if;
@@ -154,6 +172,8 @@ begin
           when R_IRQ_IRQ_EN => irq_en <= wdata;
           when R_IRQ_IRQ_CAUSE => cause <= (cause and not wdata) or ev;
           when R_MACHINE_CTRL => ctrl_r <= wdata;
+          when R_CART_CART_CTRL => cctl_r <= wdata;
+          when R_CART_CART_TYPE => ctyp_r <= wdata;
           when R_MACHINE_RAM_EXT => ext_r <= wdata(4 downto 0);
           when R_TAPE_TAPE_PIN => tpin_r <= wdata;
           when R_POT_POT_PINS => potp_r <= wdata;
@@ -196,6 +216,12 @@ begin
           when R_DDR_CAL_DDR_CAL1 + 2 => q <= ddr_cal(55 downto 48);
           when R_DDR_CAL_DDR_CAL1 + 3 => q <= ddr_cal(63 downto 56);
           when R_MACHINE_CTRL => q <= ctrl_r;
+          when R_CART_CART_CTRL => q <= cctl_r;
+          when R_CART_CART_TYPE => q <= ctyp_r;
+          when R_CART_CART_MISS => q <= m_q(7 downto 0);
+          when R_CART_CART_MISS + 1 => q <= m_q(15 downto 8);
+          when R_CART_CART_HOLD => q <= h_q(7 downto 0);
+          when R_CART_CART_HOLD + 1 => q <= h_q(15 downto 8);
           when R_MACHINE_RAM_EXT => q <= "000" & ext_r;
           when R_TAPE_TAPE_PIN => q <= tpin_r;
           when R_POT_POT_PINS => q <= potp_r;

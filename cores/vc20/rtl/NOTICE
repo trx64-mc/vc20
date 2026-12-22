@@ -25,13 +25,16 @@ files' own headers decide, not the repository licence.
   src/vc20_via6522.vhd 6522 VIA, Gideon Zweijtzer, GPL 3.0 ("Free to use, distribute and change").
                        Renamed from via6522 (our drive carries Gideon's 1541 via6522 under that
                        name); content unchanged.
+  src/megacart.vhd     the Mega-Cart (T350): a VHDL rewrite of rtl/megacart.v of VIC20_MiSTer (https://github.com/MiSTer-devel/VIC20_MiSTer, Alastair M. Robinson
+                       2021, modified for MiSTer by Alexey Melnikov 2022, GNU GPL v2 or later), where it differs behaving as VICE's src/vic20/cart/megacart.c
+                       (Daniel Kahlin, GPL v2 or later) does: the notice is in the file's head.
   src/vic20_keyboard.vhd  key matrix glue (no header; MiSTeryNano / Till Harbaum lineage), unchanged.
   src/t65/*            T65 6502 core (Daniel Wallner, 2002-2015; T65(b) fixes by FPGAARCADE, WoS,
                        SzGy), BSD-style header, unchanged.
 
 Not taken from upstream: the Gowin primitives and IP, ram_conf_*.vhd (Wolfgang Scherr, "only
 allowed on Replay hardware"), the loader, the HDMI/OSD/MCU/SD/SDRAM parts, the c1541 (our drive_unit
-is the 1541), c1530 (tape) and megacart.v (M2, later).
+is the 1541), c1530 (tape) and megacart.v itself (src/megacart.vhd above is its rewrite).
 
 trx/ is ours (GPL-3.0-or-later like the rest of the project) and has no upstream code. The Commodore
 ROMs (BASIC, KERNAL, CHAR) are not in the repository and not in any bitstream; the app writes them

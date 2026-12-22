@@ -258,6 +258,44 @@ size = 0x01
     shift = 4
     bits = 4
 
+# 0D0-0D7: the cartridge slot (T350, cores/vc20/rtl/src/megacart.vhd, trx/vc20_cart.vhd, trx/vc20_cartmem.vhd). cart_ctrl b0 = a cartridge is in the slot (the machine's memory expansion is then
+# ignored and left as set), b1 = a rising edge is a power cycle of the cartridge (its registers, its battery memory switch and the image cache). cart_type is VICE's .crt number (1 = Mega-Cart); a type that
+# is not built is an empty slot. The image is in the DDR2 window at +0 (0x01000000), the cartridge RAM and battery memory are the machine's arrays at $0400, $2000-$7FFF, $9800 and $A000 (RAM window).
+[[block]]
+name = "cart"
+module = "vc20_regs"
+owner = "core"
+address = 0x101A00D0
+size = 0x08
+  [[block.property]]
+  name = "cart_ctrl"
+  offset = 0x00
+  width = 8
+  dir = "rw"
+    [[block.property.field]]
+    name = "present"
+    shift = 0
+    bits = 1
+    [[block.property.field]]
+    name = "power_cycle"
+    shift = 1
+    bits = 1
+  [[block.property]]
+  name = "cart_type"
+  offset = 0x01
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "cart_miss"
+  offset = 0x04
+  width = 16
+  dir = "r"
+  [[block.property]]
+  name = "cart_hold"
+  offset = 0x06
+  width = 16
+  dir = "r"
+
 # 0C0-0CB: the picture's frame buffers. fb_base and fb_stride have the reset values of base_r and stride_r in vc20_regs.vhd
 [[block]]
 name = "video"

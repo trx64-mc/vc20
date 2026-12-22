@@ -90,6 +90,14 @@ entity vc20_core is
     e_wdf_mask : out std_logic_vector(15 downto 0);
     e_wdf_wren : out std_logic;
 
+    -- T350: the cartridge image in the DDR2, the host's real-time port c_* (ui_clk): one 128 bit read per cache line (vc20_cartmem)
+    c_addr     : out std_logic_vector(26 downto 0);
+    c_cmd      : out std_logic_vector(2 downto 0);
+    c_en       : out std_logic;
+    c_rdy      : in  std_logic := '1';
+    c_rd_data  : in  std_logic_vector(127 downto 0) := (others => '0');
+    c_rd_valid : in  std_logic := '0';
+
     -- the cassette port (T214): the pins' levels in (any clock), the machine's motor and write lines and the app's pin register out (sys_clk)
     tp_read_pin  : in  std_logic := '1';
     tp_sense_pin : in  std_logic := '1';
@@ -160,6 +168,16 @@ architecture rtl of vc20_core is
   signal ft_s                   : std_logic_vector(2 downto 0) := (others => '0');
   signal ev_frame               : std_logic;
   signal p2h, p2h_q, cyc_r      : std_logic := '0';
+  -- T350: the cartridge slot
+  signal cart_ctrl, cart_type, cc_s1, cc_s2, ct_s1, ct_s2 : std_logic_vector(7 downto 0) := (others => '0');
+  signal clr_d, pwr_clr, mc_soft, cart_hold, cart_act, en8_raw : std_logic := '0';
+  signal x_addr                 : std_logic_vector(15 downto 0);
+  signal x_data                 : std_logic_vector(7 downto 0);
+  signal x_cwr_n, x_cena, x_io2, x_io3, x_b123, x_b5, x_r123 : std_logic;
+  signal k_rom, k_ram, k_ramwr, k_nv : std_logic;
+  signal k_byte                 : std_logic_vector(7 downto 0);
+  signal k_miss, k_hold         : std_logic_vector(15 downto 0);
+  attribute ASYNC_REG of cc_s1, cc_s2, ct_s1, ct_s2 : signal is "TRUE";
   attribute ASYNC_REG of ft_s   : signal is "TRUE";
 begin
   -- JTAG-readable proof of life, in sys_clk. Words (trxdbg trx 0 / 4 / 8 ...):
@@ -201,6 +219,9 @@ begin
       ctrl_s1 <= ctrl; ctrl_s2 <= ctrl_s1;
       ext_s1  <= ext;  ext_s2  <= ext_s1;
       ro_s1   <= ro;   ro_s2   <= ro_s1;
+      cc_s1   <= cart_ctrl; cc_s2 <= cc_s1;
+      ct_s1   <= cart_type; ct_s2 <= ct_s1;
+      clr_d   <= cc_s2(1);
       sys_s1  <= sysr; sys_s2  <= sys_s1;
       tpn_s1  <= tpin; tpn_s2  <= tpn_s1;
       rdp_s   <= rdp_s(0) & tp_read_pin;
@@ -209,7 +230,8 @@ begin
   end process;
 
   vid_rst <= sys_rst or chg;
-  rst_m <= sys_rst or reset_req or ctrl_s2(0);
+  pwr_clr <= cc_s2(1) and not clr_d;
+  rst_m <= sys_rst or reset_req or ctrl_s2(0) or mc_soft;
   process (sys_clk)
   begin
     if rising_edge(sys_clk) then
@@ -236,7 +258,9 @@ begin
   running <= not rst_q;
   status <= "00000" & (not pal_q) & held & rst_q;
 
-  nco : entity work.vc20_nco port map (clk => sys_clk, rst => vid_rst, run => '1', pal => pal_q, en => en8);
+  -- T350: the machine's clock enable is taken away while the cartridge's image byte is on its way from the DDR2 (the CPU, the VIAs and the 6561 stop together)
+  nco : entity work.vc20_nco port map (clk => sys_clk, rst => vid_rst, run => '1', pal => pal_q, en => en8_raw);
+  en8 <= en8_raw and not cart_hold;
 
   joy_n  <= not (joy1(3 downto 0) or joy2(3 downto 0));      -- 0 up, 1 down, 2 left, 3 right, low active
   fire_n <= not (joy1(4) or joy2(4));
@@ -266,17 +290,23 @@ begin
       i_poty       => pot_y,
       i_ram_ext_ro => ram_ro_i,
       i_ram_ext    => ram_ext_i,
-      i_extmem_en  => '0',
+      i_extmem_en  => cart_act,
       o_extmem_sel => open,
       o_extmem_r_wn => open,
-      o_extmem_addr => open,
-      i_extmem_data => x"FF",
-      o_extmem_data => open,
-      o_io2_sel    => open,
-      o_io3_sel    => open,
-      o_blk123_sel => open,
-      o_blk5_sel   => open,
-      o_ram123_sel => open,
+      o_extmem_addr => x_addr,
+      i_extmem_data => k_byte,
+      o_extmem_data => x_data,
+      o_io2_sel    => x_io2,
+      o_io3_sel    => x_io3,
+      o_blk123_sel => x_b123,
+      o_blk5_sel   => x_b5,
+      o_ram123_sel => x_r123,
+      o_cena       => x_cena,
+      o_cwr_n      => x_cwr_n,
+      i_cart_rom   => k_rom,
+      i_cart_ram   => k_ram,
+      i_cart_ramwr => k_ramwr,
+      i_cart_nv    => k_nv,
       o_ce_pix     => ce_pix,
       o_video_r    => open,
       o_video_g    => open,
@@ -311,6 +341,16 @@ begin
       user_port_in      => x"FF",
       user_port_out     => open
     );
+
+  cartslot : entity work.vc20_cart
+    port map (clk => sys_clk, cart_en => cc_s2(0), cart_type => ct_s2, pwr_clr => pwr_clr,
+              btn_rst_n => not (sys_rst or reset_req or ctrl_s2(0)), cena => x_cena,
+              bus_addr => x_addr, bus_wr_n => x_cwr_n, bus_data => x_data,
+              sel_io2 => x_io2, sel_io3 => x_io3, sel_blk123 => x_b123, sel_blk5 => x_b5, sel_ram123 => x_r123,
+              act => cart_act, rom => k_rom, rom_byte => k_byte, ram => k_ram, ramwr => k_ramwr, nv => k_nv,
+              soft_reset => mc_soft, hold => cart_hold, st_miss => k_miss, st_hold => k_hold,
+              ui_clk => ui_clk, ui_rst => ui_rst, c_addr => c_addr, c_cmd => c_cmd, c_en => c_en, c_rdy => c_rdy,
+              c_rd_data => c_rd_data, c_rd_valid => c_rd_valid);
 
   iec_atn_o  <= atn_o;
   iec_clk_o  <= clk_o;
@@ -368,7 +408,7 @@ begin
               rdata => cw_rdata, ack => cw_ack, irq => cw_irq, build => build, ddr_cal => ddr_cal,
               px_we => px_we, px_re => px_re, px_rdata => px_rdata,
               ev_vsync => px_ev_vsync, ev_flip => px_ev_flip, ev_frame => ev_frame,
-              ctrl => ctrl, tape_pin => tpin, pot_pins => pot_pins, system => sysr, ram_ext => ext, ram_ro => ro, fb_base => fb_base, fb_stride => fb_stride,
+              ctrl => ctrl, cart_ctrl => cart_ctrl, cart_type => cart_type, cart_miss => k_miss, cart_hold => k_hold, tape_pin => tpin, pot_pins => pot_pins, system => sysr, ram_ext => ext, ram_ro => ro, fb_base => fb_base, fb_stride => fb_stride,
               status => status, frames => std_logic_vector(frames), cpuaddr => caddr,
               fb_latest => fb_latest, fb_seq => fb_seq, fb_over => fb_over);
   -- CA2 low = motor on (the C64's P5 convention); registered and driven in layer2_vc20.v

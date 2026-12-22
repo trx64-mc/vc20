@@ -91,6 +91,12 @@ entity VIC20 is
 		o_blk123_sel : out std_logic;
 		o_blk5_sel   : out std_logic;
 		o_ram123_sel : out std_logic;
+		o_cena       : out std_logic;        -- T350: one clock per CPU cycle (the CPU's enable); the bus values o_extmem_* / o_cwr_n are the cycle's
+		o_cwr_n      : out std_logic;        -- T350: the CPU's R/W (low = write)
+		i_cart_rom   : in  std_logic := '0'; -- T350: this access reads the cartridge image: i_extmem_data answers
+		i_cart_ram   : in  std_logic := '0'; -- T350: the cartridge's RAM (the blocks at $2000 / $4000 / $6000 / $A000) answers and takes this access
+		i_cart_ramwr : in  std_logic := '0'; -- T350: and it is writable
+		i_cart_nv    : in  std_logic := '0'; -- T350: the battery memory ($0400-$0FFF, $9800-$9FFF) answers and takes this access
 		--
 		o_ce_pix     : out std_logic;
 		o_video_r    : out std_logic_vector(3 downto 0);
@@ -196,6 +202,10 @@ signal ramex1_dout        : std_logic_vector(7 downto 0);
 signal ramex2_dout        : std_logic_vector(7 downto 0);
 signal ramex3_dout        : std_logic_vector(7 downto 0);
 signal cart_dout          : std_logic_vector(7 downto 0);
+signal nv98_dout          : std_logic_vector(7 downto 0);
+signal conf_d_nv98        : std_logic_vector(7 downto 0);
+signal ram_ext_e          : std_logic_vector(4 downto 0);   -- T350: what the arrays take: all five with a cartridge in the slot
+signal ram_ro_e           : std_logic_vector(4 downto 0);
 --
 signal col_ram_dout       : std_logic_vector(3 downto 0);
 
@@ -667,8 +677,9 @@ port map (
 
   p_cpu_read_mux : process(p2_h, c_addr, io_sel_l, ram_sel_l, blk_sel_l,
                            v_data_read_mux, via1_dout, via2_dout, v_data_oe_l,
-                           basic_rom_dout, i_pal, pal_rom_dout_dl, ntsc_rom_dout_dl, pal_rom_dout_o, ntsc_rom_dout_o, i_extmem_data, extmem, i_extmem_en,
-									I_RAM_EXT, ramex0_dout, ramex1_dout, ramex2_dout, ramex3_dout, cart_dout)
+                           basic_rom_dout, i_pal, pal_rom_dout_dl, ntsc_rom_dout_dl, pal_rom_dout_o, ntsc_rom_dout_o, i_extmem_data, extmem, i_extmem_en, i_cart_ram, i_cart_nv, nv98_dout,
+									ram_ext_e,
+													ramex0_dout, ramex1_dout, ramex2_dout, ramex3_dout, cart_dout)
   begin
 
     if (p2_h = '0') then -- vic is on the bus
@@ -687,17 +698,19 @@ port map (
       c_din <= v_data_read_mux;
     elsif (extmem = '1') then
       c_din <= i_extmem_data;
-    elsif (i_extmem_en = '1') then
+    elsif (i_extmem_en = '1') and (i_cart_nv = '1') and (io_sel_l(2) = '0' or io_sel_l(3) = '0') then
+      c_din <= nv98_dout;
+    elsif (i_extmem_en = '1') and (i_cart_ram = '0') and (i_cart_nv = '0') then
       c_din <= x"FF";
-    elsif (ram_sel_l(1) and ram_sel_l(2) and ram_sel_l(3))='0' and I_RAM_EXT(0)='1' then
+    elsif (ram_sel_l(1) and ram_sel_l(2) and ram_sel_l(3))='0' and ram_ext_e(0)='1' then
       c_din <= ramex0_dout;
-    elsif blk_sel_l(1)='0' and I_RAM_EXT(1)='1' then
+    elsif blk_sel_l(1)='0' and ram_ext_e(1)='1' then
       c_din <= ramex1_dout;
-    elsif blk_sel_l(2)='0' and I_RAM_EXT(2)='1' then
+    elsif blk_sel_l(2)='0' and ram_ext_e(2)='1' then
       c_din <= ramex2_dout;
-    elsif blk_sel_l(3)='0' and I_RAM_EXT(3)='1' then		
+    elsif blk_sel_l(3)='0' and ram_ext_e(3)='1' then
       c_din <= ramex3_dout;
-    elsif blk_sel_l(5)='0' and I_RAM_EXT(4)='1' then
+    elsif blk_sel_l(5)='0' and ram_ext_e(4)='1' then
       c_din <= cart_dout;
     else
       c_din <= x"FF";
@@ -710,14 +723,16 @@ port map (
   -- at $C000-$FFFF according to I_EXTERNAL_ROM
   -- at $6000(8k),$4000(8k),$2000(8k),$0400(3k) according to I_RAM_EXT
   -- at $A000(8k) according to I_CART_EN
-  extmem        <= i_extmem_en when (ram_sel_l(1) and ram_sel_l(2) and ram_sel_l(3))='0' and I_RAM_EXT(0)='1' else
-                   i_extmem_en when blk_sel_l(1)='0' and I_RAM_EXT(1)='1' else
-                   i_extmem_en when blk_sel_l(2)='0' and I_RAM_EXT(2)='1' else
-                   i_extmem_en when blk_sel_l(3)='0' and I_RAM_EXT(3)='1' else
-                   i_extmem_en when blk_sel_l(5)='0' and I_RAM_EXT(4)='1' else
-                   i_extmem_en when io_sel_l(2)='0' else
-                   i_extmem_en when io_sel_l(3)='0' else
-                   '0';
+  -- T350: with a cartridge in the slot (i_extmem_en) its image answers the reads it says (i_cart_rom); its RAM and battery memory are the arrays below
+  extmem        <= i_extmem_en and i_cart_rom;
+  ram_ext_e     <= "11111" when i_extmem_en = '1' else I_RAM_EXT;
+  ram_ro_e(0)   <= not i_cart_nv when i_extmem_en = '1' else i_ram_ext_ro(0);
+  ram_ro_e(1)   <= not (i_cart_ram and i_cart_ramwr) when i_extmem_en = '1' else i_ram_ext_ro(1);
+  ram_ro_e(2)   <= not (i_cart_ram and i_cart_ramwr) when i_extmem_en = '1' else i_ram_ext_ro(2);
+  ram_ro_e(3)   <= not (i_cart_ram and i_cart_ramwr) when i_extmem_en = '1' else i_ram_ext_ro(3);
+  ram_ro_e(4)   <= not (i_cart_ram and i_cart_ramwr) when i_extmem_en = '1' else i_ram_ext_ro(4);
+  o_cena <= c_ena;
+  o_cwr_n <= c_rw_l;
   o_extmem_sel  <= extmem and p2_h;
   o_extmem_r_wn <= c_rw_l or not blk_sel_l(6) or not blk_sel_l(7) or ( not(blk_sel_l(5)) and i_ram_ext_ro(4) ); -- disable write if we emulate a ROM on $A000
   o_extmem_addr <= c_addr(15 downto 0);
@@ -757,29 +772,29 @@ port map (
   ramex0 : entity work.vc20_ram
     generic map (AW => 12, DW => 8, LO => 16#0400#, HI => 16#0FFF#)
     port map (clk => i_sysclk, clk_en => ena_4,
-      en_n => (ram_sel_l(1) and ram_sel_l(2) and ram_sel_l(3)) or not I_RAM_EXT(0) or not p2_h,
-      wr_n => c_rw_l or i_ram_ext_ro(0),
+      en_n => (ram_sel_l(1) and ram_sel_l(2) and ram_sel_l(3)) or not ram_ext_e(0) or not p2_h,
+      wr_n => c_rw_l or ram_ro_e(0),
       addr => c_addr(11 downto 0), din => c_dout, dout => ramex0_dout,
       conf_clk => conf_clk, conf_wr => conf_wr, conf_ai => conf_ai, conf_di => conf_di, conf_do => conf_d_ex0);
 
   ramex1 : entity work.vc20_ram
     generic map (AW => 13, DW => 8, LO => 16#2000#, HI => 16#3FFF#)
     port map (clk => i_sysclk, clk_en => ena_4,
-      en_n => blk_sel_l(1) or not I_RAM_EXT(1) or not p2_h, wr_n => c_rw_l or i_ram_ext_ro(1),
+      en_n => blk_sel_l(1) or not ram_ext_e(1) or not p2_h, wr_n => c_rw_l or ram_ro_e(1),
       addr => c_addr(12 downto 0), din => c_dout, dout => ramex1_dout,
       conf_clk => conf_clk, conf_wr => conf_wr, conf_ai => conf_ai, conf_di => conf_di, conf_do => conf_d_ex1);
 
   ramex2 : entity work.vc20_ram
     generic map (AW => 13, DW => 8, LO => 16#4000#, HI => 16#5FFF#)
     port map (clk => i_sysclk, clk_en => ena_4,
-      en_n => blk_sel_l(2) or not I_RAM_EXT(2) or not p2_h, wr_n => c_rw_l or i_ram_ext_ro(2),
+      en_n => blk_sel_l(2) or not ram_ext_e(2) or not p2_h, wr_n => c_rw_l or ram_ro_e(2),
       addr => c_addr(12 downto 0), din => c_dout, dout => ramex2_dout,
       conf_clk => conf_clk, conf_wr => conf_wr, conf_ai => conf_ai, conf_di => conf_di, conf_do => conf_d_ex2);
 
   ramex3 : entity work.vc20_ram
     generic map (AW => 13, DW => 8, LO => 16#6000#, HI => 16#7FFF#)
     port map (clk => i_sysclk, clk_en => ena_4,
-      en_n => blk_sel_l(3) or not I_RAM_EXT(3) or not p2_h, wr_n => c_rw_l or i_ram_ext_ro(3),
+      en_n => blk_sel_l(3) or not ram_ext_e(3) or not p2_h, wr_n => c_rw_l or ram_ro_e(3),
       addr => c_addr(12 downto 0), din => c_dout, dout => ramex3_dout,
       conf_clk => conf_clk, conf_wr => conf_wr, conf_ai => conf_ai, conf_di => conf_di, conf_do => conf_d_ex3);
 
@@ -787,9 +802,17 @@ port map (
   cart : entity work.vc20_ram
     generic map (AW => 13, DW => 8, LO => 16#A000#, HI => 16#BFFF#)
     port map (clk => i_sysclk, clk_en => ena_4,
-      en_n => blk_sel_l(5) or not I_RAM_EXT(4) or not p2_h, wr_n => c_rw_l or i_ram_ext_ro(4),
+      en_n => blk_sel_l(5) or not ram_ext_e(4) or not p2_h, wr_n => c_rw_l or ram_ro_e(4),
       addr => c_addr(12 downto 0), din => c_dout, dout => cart_dout,
       conf_clk => conf_clk, conf_wr => conf_wr, conf_ai => conf_ai, conf_di => conf_di, conf_do => conf_d_cart);
+
+  -- T350: the battery memory's second window, $9800-$9FFF (the cartridge's I/O 2 and I/O 3 places); only with a cartridge in the slot
+  nv98 : entity work.vc20_ram
+    generic map (AW => 11, DW => 8, LO => 16#9800#, HI => 16#9FFF#)
+    port map (clk => i_sysclk, clk_en => ena_4,
+      en_n => (io_sel_l(2) and io_sel_l(3)) or not i_extmem_en or not p2_h, wr_n => c_rw_l or not i_cart_nv,
+      addr => c_addr(10 downto 0), din => c_dout, dout => nv98_dout,
+      conf_clk => conf_clk, conf_wr => conf_wr, conf_ai => conf_ai, conf_di => conf_di, conf_do => conf_d_nv98);
 
   --
   -- roms: blank at power-up, written by the host through the window (no ROM is in the bitstream)
@@ -819,7 +842,7 @@ port map (
       conf_clk => conf_clk, conf_wr => conf_wr, conf_ai => conf_ai, conf_di => conf_di, conf_do => conf_d_kernal);
 
   conf_do <= conf_d_ram0 or conf_d_ram45 or conf_d_ram67 or conf_d_col or conf_d_ex0 or conf_d_ex1
-          or conf_d_ex2 or conf_d_ex3 or conf_d_cart or conf_d_char or conf_d_basic or conf_d_kernal;
+          or conf_d_ex2 or conf_d_ex3 or conf_d_cart or conf_d_nv98 or conf_d_char or conf_d_basic or conf_d_kernal;
 
   p_video_output : process
   begin

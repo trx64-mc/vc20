@@ -6,6 +6,7 @@
 | `cores/c1541`, `cores/common`, `tools/vivado_lib.tcl`, `vendor/gideon`, `vendor/icepi` | the files the cores' builds read there, same paths, same commit |
 | `tools/vc20_load.py`, `tools/vc20_load.sh` | the core's generators and helpers, same paths, same commit |
 | `ci/`, `.github/`, `tools/` (the rest), `tests/`, `runners/`, `vivado/`, `docs/upstream/` | [trx64-mc/core-example](https://github.com/trx64-mc/core-example) `ab7db40`, changed to build from this repository's own files; a folder with a `FROM` names its older source |
+| `cores/vc20/rtl/src/megacart.vhd` | [MiSTer-devel/VIC20_MiSTer](https://github.com/MiSTer-devel/VIC20_MiSTer) `rtl/megacart.v` (Alastair M. Robinson, Alexey Melnikov, GPL v2 or later), rewritten in VHDL; where it differs it behaves as VICE's `src/vic20/cart/megacart.c` (GPL v2 or later). Notice: [cores/vc20/rtl/NOTICE](cores/vc20/rtl/NOTICE) |
 | `contract/` | the port list of the host top from [trx64-mc/sdk-foundation](https://github.com/trx64-mc/sdk-foundation) |
 | the SDK, the build and emulator images | not in git: `sdk.pin` and `ci/images.env` name them by digest |
 
