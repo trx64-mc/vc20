@@ -14,12 +14,14 @@
 // What the slot holds now. One per core app (Vc20State); everything is zero without a cartridge.
 struct CartState {
     bool in;                               // a cartridge is in the slot
+    bool ro;                               // it was inserted read only: a flash cartridge's changes are not written into its file
+    bool ask_ro;                           // the file that is asked about is inserted read only
     uint8_t type;                          // VICE's .crt number of it (0: plain)
     uint8_t map;                           // plain: the 8 KB blocks it shows (b0 $2000, b1 $4000, b2 $6000, b3 $A000)
     int form;                              // plain: the form the person picked from the list, -1: the file said it
     char name[56];                         // for the menu
     char path[FS_PATH_MAX];                // where it came from (the stored mount)
-    char spec[FS_PATH_MAX + 12];           // what the slot says it holds (MountSlots::spec)
+    char spec[FS_PATH_MAX + 24];           // what the slot says it holds (MountSlots::spec)
     char ask_path[FS_PATH_MAX];            // a file whose place the person is asked for
     char places[480];                      // the rows of that list (picklist.h)
     bool nv_on;                            // this cartridge has battery memory

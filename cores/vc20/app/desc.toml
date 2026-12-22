@@ -498,11 +498,22 @@ ext = ".rom"
   closes_menu = true
 
 # T350: the other files a cartridge is: a .crt (VICE's container, every type), a raw image, and the names that say where a plain ROM sits ($2000, $4000, $6000, $7000, $A000, $B000)
+  [[filetype.action]]
+  label = "Insert cartridge read only"
+  op = "vc20.cart_load_ro"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+
 [[filetype]]
 ext = ".crt"
   [[filetype.action]]
   label = "Insert cartridge"
   op = "vc20.cart_load"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Insert cartridge read only"
+  op = "vc20.cart_load_ro"
   bind = [ { arg = "path", file = true } ]
   closes_menu = true
 
@@ -516,6 +527,11 @@ ext = ".bin"
   [[filetype.action]]
   label = "Insert cartridge as..."
   op = "vc20.cart_load_as"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Insert cartridge read only"
+  op = "vc20.cart_load_ro"
   bind = [ { arg = "path", file = true } ]
   closes_menu = true
 

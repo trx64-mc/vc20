@@ -12,8 +12,18 @@ INC_VC20=(-DTEST_APP_VC20=1 -I"$TESTS_VC20" -DGOLDEN_DIR=\"$TESTS_VC20/golden\" 
 for i in "${INC[@]}"; do case "$i" in "-I$T/drv"|-DGOLDEN_DIR=*) ;; *) INC_VC20+=("$i") ;; esac; done
 vc20app() { local INC=("${INC_VC20[@]}") CORE_TESTS="$TESTS_VC20" CA_APP=vc20 APPLIB="$VC20LIB"; "$@"; }
 # T83 (the VIC-20 on the generic application): the descriptor against a model of the register block and the ROM aperture; the PRG job (cbm_run.cc) is shared with the 264
-VC20="vc20.cc vc20_cart.cc cbm_run.cc cbm_prg.cc freeze.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $DRV $BASEL"
+VC20="vc20.cc vc20_cart.cc vc20_flash.cc cbm_run.cc cbm_prg.cc freeze.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $DRV $BASEL"
 vc20app run vc20 test_vc20.cc $VC20
+# T350 S10-S13: the flash cartridges: their rows, and the write-back into the image file proved against a file system that loses the power at every operation
+vc20app run vc20_flash test_vc20_flash.cc $VC20
+# the controls of the write-back (flash and persistence: the only place for them, T174 D5.4): each one breaks the product and the proof above must see it
+vc20app control flash_footer vc20_flash.cc 's/    if (memcmp(ft, "JEND", 4) || get32(ft + 4) != h.count) {/    if (false) {/' test_vc20_flash.cc $VC20
+vc20app control flash_crc vc20_flash.cc 's/    if (crc != get32(ft + 8)) {/    if (false) {/' test_vc20_flash.cc $VC20
+vc20app control flash_early_apply vc20_flash.cc 's/^        g_wb.phase = FP_JFOOT;/        g_wb.rec = 0; g_wb.phase = FP_APPLY;/' test_vc20_flash.cc $VC20
+vc20app control flash_replay vc20_flash.cc 's/^    return jn_apply_all(c, im, jpath, image, h.count, msg, msglen);/    return 0;/' test_vc20_flash.cc $VC20
+vc20app control flash_identity vc20_flash.cc 's/^    if (h.type != im.type.*$/    if (false) {/' test_vc20_flash.cc $VC20
+vc20app control flash_journal_sync vc20_flash.cc 's/ || !g.f->sync()) {/) {/' test_vc20_flash.cc $VC20
+vc20app control flash_image_sync vc20_flash.cc 's/    if (\*rec >= count && !t.f->sync()) {/    if (false) {/' test_vc20_flash.cc $VC20
 # the drive library of the Commodore cores: written back before eject and replacement, a track the file did not take is written again, an unlinked disk stops nothing
 vc20app control drv_mount_settle d1541_drive.cc '/T180 D1, D4: what the head wrote/s/settle();/(void)0;/' test_cbm1541.cc $VC20
 vc20app control drv_eject_settle d1541_drive.cc '/T180 D4: written back (again) before the gate asks/s/settle();/wait_for_writeback();/' test_cbm1541.cc $VC20
