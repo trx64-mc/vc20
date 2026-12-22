@@ -7,7 +7,7 @@ root=$(cd "$here/../../.." && pwd)
 v=$root/cores/vc20/rtl
 out=${OUT:-$here/build}
 mkdir -p "$out"
-python3 "$here/gen_megatest.py" "$out/vc20_megatest_pkg.vhd"
+python3 "$here/gen_megatest.py" "$out/vc20_megatest_pkg.vhd" ${MODE:-mega}
 G="nice -n 15 ghdl"
 opts="--std=08 -fsynopsys -frelaxed -Wno-hide -Wno-shared -Wno-library"
 cd "$out"

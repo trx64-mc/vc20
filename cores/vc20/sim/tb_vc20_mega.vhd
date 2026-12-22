@@ -159,8 +159,11 @@ begin
     wait for 200 ns;
     sys_rst <= '0';
     for i in 0 to 8191 loop pwrite('1', 16#2000# + i, MEGA_KERNAL(i)); end loop;
-    cwwrite(16#0D1#, 1);                -- type: Mega-Cart
-    cwwrite(16#0D0#, 3);                -- present, power cycle
+    cwwrite(16#0A1#, RAM_EXT);          -- the memory expansion as the app writes it
+    cwwrite(16#0D1#, CART_TYPE);        -- type: 1 Mega-Cart, 0 a plain image
+    cwwrite(16#0D2#, CART_MAP);
+    cwwrite(16#0D0#, 3);                -- present, power cycle (the app leaves the bit set for microseconds, the bench for a few sys_clk)
+    wait for 1 us;
     cwwrite(16#0D0#, 1);
     wait for 2 us;
     reset_req <= '0';
@@ -171,7 +174,7 @@ begin
         reset_req <= '1'; wait for 2 us; reset_req <= '0'; wait for 600 us;
       elsif v = x"03" then              -- the cartridge out and in, the RAM windows cleared by the app
         reset_req <= '1';
-        cwwrite(16#0D0#, 0); cwwrite(16#0D0#, 3); cwwrite(16#0D0#, 1);
+        cwwrite(16#0D0#, 0); cwwrite(16#0D0#, 3); wait for 1 us; cwwrite(16#0D0#, 1);
         clear_range(16#2000#, 16#7FFF#); clear_range(16#A000#, 16#BFFF#); clear_range(16#0400#, 16#0FFF#); clear_range(16#9800#, 16#9FFF#);
         wait for 2 us; reset_req <= '0'; wait for 600 us;
       elsif v = x"02" then

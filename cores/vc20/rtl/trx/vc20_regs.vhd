@@ -17,6 +17,7 @@
 --   0D0 CART_CTRL RW  T350: b0 a cartridge is in the slot, b1 power cycle of the cartridge (a rising edge clears its registers, its battery memory switch and the
 --                     image cache; the app pulses it at every insert and eject)
 --   0D1 CART_TYPE RW  the cartridge's type, VICE's .crt numbers (1 Mega-Cart ... 10 Minimon); a type not built is an empty slot
+--   0D2 CART_MAP  RW  the plain type (0): which 8 KB blocks of the image show at $2000 (b0), $4000 (b1), $6000 (b2), $A000 (b3); a block's place in the image is fixed: 0, 8 KB, 16 KB, 24 KB
 --   0D4-0D5 CART_MISS R   image cache lines fetched from the DDR2 (bring-up)   0D6-0D7 CART_HOLD R   clocks the machine was held for them, / 256
 --   0A4 STATUS   R    b0 machine in reset, b1 halted, b2 the machine runs NTSC (the standard in force since the last reset)
 --   0A8-0A9 FRAMES    R   frame counter (low 16 bits)
@@ -55,6 +56,7 @@ entity vc20_regs is
     ctrl     : out std_logic_vector(7 downto 0);
     cart_ctrl : out std_logic_vector(7 downto 0);
     cart_type : out std_logic_vector(7 downto 0);
+    cart_map : out std_logic_vector(7 downto 0);
     cart_miss : in  std_logic_vector(15 downto 0);
     cart_hold : in  std_logic_vector(15 downto 0);
     ram_ext  : out std_logic_vector(4 downto 0);
@@ -94,6 +96,7 @@ architecture rtl of vc20_regs is
   constant R_POT_POT_PINS : integer := 16#0B4#;
   constant R_CART_CART_CTRL : integer := 16#0D0#;
   constant R_CART_CART_TYPE : integer := 16#0D1#;
+  constant R_CART_CART_MAP : integer := 16#0D2#;
   constant R_CART_CART_MISS : integer := 16#0D4#;
   constant R_CART_CART_HOLD : integer := 16#0D6#;
   constant R_VIDEO_FB_LATEST : integer := 16#0C0#;
@@ -103,7 +106,7 @@ architecture rtl of vc20_regs is
   constant R_VIDEO_FB_STRIDE : integer := 16#0C8#;
   -- <<< generated
   signal ctrl_r   : std_logic_vector(7 downto 0) := x"00";
-  signal cctl_r, ctyp_r : std_logic_vector(7 downto 0) := x"00";
+  signal cmap_r, cctl_r, ctyp_r : std_logic_vector(7 downto 0) := x"00";
   signal m_a, m_b, m_q, h_a, h_b, h_q : std_logic_vector(15 downto 0) := (others => '0');
   signal ext_r    : std_logic_vector(4 downto 0) := (others => '0');
   signal tpin_r   : std_logic_vector(7 downto 0) := (others => '0');
@@ -138,6 +141,7 @@ begin
   ctrl    <= ctrl_r;
   cart_ctrl <= cctl_r;
   cart_type <= ctyp_r;
+  cart_map <= cmap_r;
   ram_ext <= ext_r;
   tape_pin <= tpin_r;
   pot_pins <= potp_r;
@@ -174,6 +178,7 @@ begin
           when R_MACHINE_CTRL => ctrl_r <= wdata;
           when R_CART_CART_CTRL => cctl_r <= wdata;
           when R_CART_CART_TYPE => ctyp_r <= wdata;
+          when R_CART_CART_MAP => cmap_r <= wdata;
           when R_MACHINE_RAM_EXT => ext_r <= wdata(4 downto 0);
           when R_TAPE_TAPE_PIN => tpin_r <= wdata;
           when R_POT_POT_PINS => potp_r <= wdata;
@@ -218,6 +223,7 @@ begin
           when R_MACHINE_CTRL => q <= ctrl_r;
           when R_CART_CART_CTRL => q <= cctl_r;
           when R_CART_CART_TYPE => q <= ctyp_r;
+          when R_CART_CART_MAP => q <= cmap_r;
           when R_CART_CART_MISS => q <= m_q(7 downto 0);
           when R_CART_CART_MISS + 1 => q <= m_q(15 downto 8);
           when R_CART_CART_HOLD => q <= h_q(7 downto 0);

@@ -724,7 +724,7 @@ port map (
   -- at $6000(8k),$4000(8k),$2000(8k),$0400(3k) according to I_RAM_EXT
   -- at $A000(8k) according to I_CART_EN
   -- T350: with a cartridge in the slot (i_extmem_en) its image answers the reads it says (i_cart_rom); its RAM and battery memory are the arrays below
-  extmem        <= i_extmem_en and i_cart_rom;
+  extmem        <= i_cart_rom;
   ram_ext_e     <= "11111" when i_extmem_en = '1' else I_RAM_EXT;
   ram_ro_e(0)   <= not i_cart_nv when i_extmem_en = '1' else i_ram_ext_ro(0);
   ram_ro_e(1)   <= not (i_cart_ram and i_cart_ramwr) when i_extmem_en = '1' else i_ram_ext_ro(1);

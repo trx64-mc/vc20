@@ -260,7 +260,7 @@ size = 0x01
 
 # 0D0-0D7: the cartridge slot (T350, cores/vc20/rtl/src/megacart.vhd, trx/vc20_cart.vhd, trx/vc20_cartmem.vhd). cart_ctrl b0 = a cartridge is in the slot (the machine's memory expansion is then
 # ignored and left as set), b1 = a rising edge is a power cycle of the cartridge (its registers, its battery memory switch and the image cache). cart_type is VICE's .crt number (1 = Mega-Cart); a type that
-# is not built is an empty slot. The image is in the DDR2 window at +0 (0x01000000), the cartridge RAM and battery memory are the machine's arrays at $0400, $2000-$7FFF, $9800 and $A000 (RAM window).
+# is not built is an empty slot; type 0 (VICE's generic cartridge) shows the 8 KB blocks of the image that cart_map (b0 $2000, b1 $4000, b2 $6000, b3 $A000) names and leaves the memory expansion. The image is in the DDR2 window at +0 (0x01000000), the cartridge RAM and battery memory are the machine's arrays at $0400, $2000-$7FFF, $9800 and $A000 (RAM window).
 [[block]]
 name = "cart"
 module = "vc20_regs"
@@ -283,6 +283,11 @@ size = 0x08
   [[block.property]]
   name = "cart_type"
   offset = 0x01
+  width = 8
+  dir = "rw"
+  [[block.property]]
+  name = "cart_map"
+  offset = 0x02
   width = 8
   dir = "rw"
   [[block.property]]

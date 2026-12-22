@@ -169,7 +169,7 @@ architecture rtl of vc20_core is
   signal ev_frame               : std_logic;
   signal p2h, p2h_q, cyc_r      : std_logic := '0';
   -- T350: the cartridge slot
-  signal cart_ctrl, cart_type, cc_s1, cc_s2, ct_s1, ct_s2 : std_logic_vector(7 downto 0) := (others => '0');
+  signal cart_ctrl, cart_type, cart_map, cc_s1, cc_s2, ct_s1, ct_s2, cm_s1, cm_s2 : std_logic_vector(7 downto 0) := (others => '0');
   signal clr_d, pwr_clr, mc_soft, cart_hold, cart_act, en8_raw : std_logic := '0';
   signal x_addr                 : std_logic_vector(15 downto 0);
   signal x_data                 : std_logic_vector(7 downto 0);
@@ -177,7 +177,7 @@ architecture rtl of vc20_core is
   signal k_rom, k_ram, k_ramwr, k_nv : std_logic;
   signal k_byte                 : std_logic_vector(7 downto 0);
   signal k_miss, k_hold         : std_logic_vector(15 downto 0);
-  attribute ASYNC_REG of cc_s1, cc_s2, ct_s1, ct_s2 : signal is "TRUE";
+  attribute ASYNC_REG of cc_s1, cc_s2, ct_s1, ct_s2, cm_s1, cm_s2 : signal is "TRUE";
   attribute ASYNC_REG of ft_s   : signal is "TRUE";
 begin
   -- JTAG-readable proof of life, in sys_clk. Words (trxdbg trx 0 / 4 / 8 ...):
@@ -221,6 +221,7 @@ begin
       ro_s1   <= ro;   ro_s2   <= ro_s1;
       cc_s1   <= cart_ctrl; cc_s2 <= cc_s1;
       ct_s1   <= cart_type; ct_s2 <= ct_s1;
+      cm_s1   <= cart_map;  cm_s2 <= cm_s1;
       clr_d   <= cc_s2(1);
       sys_s1  <= sysr; sys_s2  <= sys_s1;
       tpn_s1  <= tpin; tpn_s2  <= tpn_s1;
@@ -343,7 +344,7 @@ begin
     );
 
   cartslot : entity work.vc20_cart
-    port map (clk => sys_clk, cart_en => cc_s2(0), cart_type => ct_s2, pwr_clr => pwr_clr,
+    port map (clk => sys_clk, cart_en => cc_s2(0), cart_type => ct_s2, cart_map => cm_s2, pwr_clr => pwr_clr,
               btn_rst_n => not (sys_rst or reset_req or ctrl_s2(0)), cena => x_cena,
               bus_addr => x_addr, bus_wr_n => x_cwr_n, bus_data => x_data,
               sel_io2 => x_io2, sel_io3 => x_io3, sel_blk123 => x_b123, sel_blk5 => x_b5, sel_ram123 => x_r123,
@@ -408,7 +409,7 @@ begin
               rdata => cw_rdata, ack => cw_ack, irq => cw_irq, build => build, ddr_cal => ddr_cal,
               px_we => px_we, px_re => px_re, px_rdata => px_rdata,
               ev_vsync => px_ev_vsync, ev_flip => px_ev_flip, ev_frame => ev_frame,
-              ctrl => ctrl, cart_ctrl => cart_ctrl, cart_type => cart_type, cart_miss => k_miss, cart_hold => k_hold, tape_pin => tpin, pot_pins => pot_pins, system => sysr, ram_ext => ext, ram_ro => ro, fb_base => fb_base, fb_stride => fb_stride,
+              ctrl => ctrl, cart_ctrl => cart_ctrl, cart_type => cart_type, cart_map => cart_map, cart_miss => k_miss, cart_hold => k_hold, tape_pin => tpin, pot_pins => pot_pins, system => sysr, ram_ext => ext, ram_ro => ro, fb_base => fb_base, fb_stride => fb_stride,
               status => status, frames => std_logic_vector(frames), cpuaddr => caddr,
               fb_latest => fb_latest, fb_seq => fb_seq, fb_over => fb_over);
   -- CA2 low = motor on (the C64's P5 convention); registered and driven in layer2_vc20.v

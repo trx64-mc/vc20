@@ -75,8 +75,26 @@ class Mega:
     def clear_windows(s):
         s.ram = {}; s.ram5 = {}; s.nv = {}
 
+MODE = sys.argv[2] if len(sys.argv) > 2 else "mega"
+CART_TYPE, CART_MAP, RAM_EXT = (1, 0, 0) if MODE == "mega" else (0, 0x09, 0x06)
+
+class Plain:
+    """a plain image: the blocks for $2000 (image offset 0) and $A000 (24 KB) are shown (cart_map b0, b3), the memory expansion $2000 + $4000 (RAM_EXT 0x06) stays: the cartridge wins where both are"""
+    def __init__(s): s.ram = {}
+    def power(s): pass
+    def button(s): pass
+    def clear_windows(s): s.ram = {}
+    def read(s, a):
+        if 0x2000 <= a < 0x4000: return img_byte(a & 0x1FFF)
+        if 0xA000 <= a < 0xC000: return img_byte(0x6000 + (a & 0x1FFF))
+        if 0x4000 <= a < 0x6000: return s.ram.get(a, 0)
+        return 0xFF
+    def write(s, a, v):
+        if 0x2000 <= a < 0x6000: s.ram[a] = v
+        return False
+
 steps = []
-m = Mega()
+m = Mega() if MODE == "mega" else Plain()
 nreads = 0
 def W(a, v):
     steps.append((1, a, v)); m.write(a, v)
@@ -88,59 +106,68 @@ def BTN():
 def PWR():
     steps.append((5, 0, 0)); m.power(); m.clear_windows()
 
-# 1. after a power-up: both banks read $7F whatever the registers hold; the registers can be set, the banks are off until a soft reset
-R(0xA000); R(0xBFFF); R(0x2000); R(0x7FFF)
-W(0x0400, 0x5A); R(0x0400); W(0x0FFF, 0xA5); R(0x0FFF); W(0x9800, 0x11); R(0x9800); W(0x9BFF, 0x22); R(0x9BFF); W(0x9FFF, 0x33); R(0x9FFF)
-W(0x9D00, 0x11); W(0x9C80, 0x22); R(0x2000); R(0xA000)
-W(0x9E00, 0x00)                                                 # soft reset: the banks are on
-R(0x2000); R(0x7FFF); R(0xA000); R(0xBFFF)
-W(0x9E00, 0x00)                                                 # a second one: off again
-R(0x2000); R(0xA000)
-W(0x9E00, 0x00)
-# 2. every bank of both halves, every block of $2000-$7FFF, at places that name the bank
-for k in range(128):
-    W(0x9D00, k); W(0x9C80, 0x80)                               # low bank k, the high register says "RAM" so $A000 shows the low half
-    R(0x2000 + ((k * 0x1D5 + 7) & 0x1FFF) + (k % 3) * 0x2000)
-    R(0xA000 + ((k * 0x2F1 + 3) & 0x1FFF))
-for k in range(128):
-    W(0x9C80, k); W(0x9D00, 0x00)                               # high bank k at $A000
-    R(0xA000 + ((k * 0x13B + 11) & 0x1FFF))
-# 3. the RAM: mapped when both registers say RAM, written only with bit 6 of the high bank
-W(0x9D00, 0x80); W(0x9C80, 0xC0)
-blocks = [0x2000, 0x3FFF, 0x4000, 0x5FFF, 0x6000, 0x7FFF, 0xA000, 0xBFFF]
-for i, a in enumerate(blocks): R(a)                              # a read of RAM nobody wrote
-for i, a in enumerate(blocks): W(a, 0x40 + i)
-for i, a in enumerate(blocks): R(a)
-W(0x9C80, 0x80)                                                 # write protected
-for i, a in enumerate(blocks): W(a, 0x90 + i)
-for i, a in enumerate(blocks): R(a)
-W(0x9C80, 0x40)                                                 # high ROM at $A000, low RAM with the high half ROM at $2000: nothing answers
-R(0x2000); R(0x7FFF); R(0xA000)
-W(0x9D00, 0x05); R(0x2000); R(0xA000)                           # low ROM
-W(0x9D00, 0x80); W(0x9C80, 0xC0)
-for i, a in enumerate(blocks): R(a)                              # the RAM kept what it held
-# 4. the battery memory: switched off by $9D80 bit 0, which also sets both bank registers
-W(0x9D80, 0x01)
-R(0x0400); R(0x9800); R(0x9C00); R(0x0FFF)
-W(0x0400, 0x77); W(0x9800, 0x78)
-W(0x9D80, 0x00)
-R(0x0400); R(0x0FFF); R(0x9800); R(0x9BFF); R(0x9FFF)
-# 5. the reset key: the banks are off, the registers and the battery memory stay; the cartridge's own reset turns the banks on again
-W(0x9D00, 0x21); W(0x9C80, 0xC2)
-BTN()
-R(0xA000); R(0x2000); R(0x0400)
-W(0x9E00, 0x00)
-R(0x2000); R(0xA000)
-W(0x9D80, 0x01)                                                  # the battery memory off
-BTN()
-R(0x0400)                                                        # a reset leaves it off (VICE)
-# 6. a power cycle of the cartridge (taken out, put in) and the RAM windows cleared: nothing of the old state
-PWR()
-R(0xA000); R(0x2000); R(0x0400); R(0x9800); R(0x0FFF)
-W(0x9E00, 0x00)
-R(0x2000); R(0xA000)                                             # registers were cleared: bank 0 of both halves
-W(0x9D00, 0x80); W(0x9C80, 0xC0)
-R(0x2000); R(0xA000); R(0x7FFF)
+if MODE == "mega":
+    # 1. after a power-up: both banks read $7F whatever the registers hold; the registers can be set, the banks are off until a soft reset
+    R(0xA000); R(0xBFFF); R(0x2000); R(0x7FFF)
+    W(0x0400, 0x5A); R(0x0400); W(0x0FFF, 0xA5); R(0x0FFF); W(0x9800, 0x11); R(0x9800); W(0x9BFF, 0x22); R(0x9BFF); W(0x9FFF, 0x33); R(0x9FFF)
+    W(0x9D00, 0x11); W(0x9C80, 0x22); R(0x2000); R(0xA000)
+    W(0x9E00, 0x00)                                                 # soft reset: the banks are on
+    R(0x2000); R(0x7FFF); R(0xA000); R(0xBFFF)
+    W(0x9E00, 0x00)                                                 # a second one: off again
+    R(0x2000); R(0xA000)
+    W(0x9E00, 0x00)
+    # 2. every bank of both halves, every block of $2000-$7FFF, at places that name the bank
+    for k in range(128):
+        W(0x9D00, k); W(0x9C80, 0x80)                               # low bank k, the high register says "RAM" so $A000 shows the low half
+        R(0x2000 + ((k * 0x1D5 + 7) & 0x1FFF) + (k % 3) * 0x2000)
+        R(0xA000 + ((k * 0x2F1 + 3) & 0x1FFF))
+    for k in range(128):
+        W(0x9C80, k); W(0x9D00, 0x00)                               # high bank k at $A000
+        R(0xA000 + ((k * 0x13B + 11) & 0x1FFF))
+    # 3. the RAM: mapped when both registers say RAM, written only with bit 6 of the high bank
+    W(0x9D00, 0x80); W(0x9C80, 0xC0)
+    blocks = [0x2000, 0x3FFF, 0x4000, 0x5FFF, 0x6000, 0x7FFF, 0xA000, 0xBFFF]
+    for i, a in enumerate(blocks): R(a)                              # a read of RAM nobody wrote
+    for i, a in enumerate(blocks): W(a, 0x40 + i)
+    for i, a in enumerate(blocks): R(a)
+    W(0x9C80, 0x80)                                                 # write protected
+    for i, a in enumerate(blocks): W(a, 0x90 + i)
+    for i, a in enumerate(blocks): R(a)
+    W(0x9C80, 0x40)                                                 # high ROM at $A000, low RAM with the high half ROM at $2000: nothing answers
+    R(0x2000); R(0x7FFF); R(0xA000)
+    W(0x9D00, 0x05); R(0x2000); R(0xA000)                           # low ROM
+    W(0x9D00, 0x80); W(0x9C80, 0xC0)
+    for i, a in enumerate(blocks): R(a)                              # the RAM kept what it held
+    # 4. the battery memory: switched off by $9D80 bit 0, which also sets both bank registers
+    W(0x9D80, 0x01)
+    R(0x0400); R(0x9800); R(0x9C00); R(0x0FFF)
+    W(0x0400, 0x77); W(0x9800, 0x78)
+    W(0x9D80, 0x00)
+    R(0x0400); R(0x0FFF); R(0x9800); R(0x9BFF); R(0x9FFF)
+    # 5. the reset key: the banks are off, the registers and the battery memory stay; the cartridge's own reset turns the banks on again
+    W(0x9D00, 0x21); W(0x9C80, 0xC2)
+    BTN()
+    R(0xA000); R(0x2000); R(0x0400)
+    W(0x9E00, 0x00)
+    R(0x2000); R(0xA000)
+    W(0x9D80, 0x01)                                                  # the battery memory off
+    BTN()
+    R(0x0400)                                                        # a reset leaves it off (VICE)
+    # 6. a power cycle of the cartridge (taken out, put in) and the RAM windows cleared: nothing of the old state
+    PWR()
+    R(0xA000); R(0x2000); R(0x0400); R(0x9800); R(0x0FFF)
+    W(0x9E00, 0x00)
+    R(0x2000); R(0xA000)                                             # registers were cleared: bank 0 of both halves
+    W(0x9D00, 0x80); W(0x9C80, 0xC0)
+    R(0x2000); R(0xA000); R(0x7FFF)
+
+else:
+    R(0x2000); R(0x3FFF); R(0xA000); R(0xBFFF); R(0x6000); R(0x7FFF); R(0x0400); R(0x9800)
+    W(0x4000, 0x5A); R(0x4000); W(0x5FFF, 0xA5); R(0x5FFF); W(0x2000, 0x33); R(0x2000); W(0xA000, 0x44); R(0xA000)
+    BTN()
+    R(0x2000); R(0xBFFF); R(0x4000); R(0x5FFF); R(0x6000)
+    PWR()
+    R(0x2000); R(0xA000); R(0x4000)
 
 # ---- the 6502 program --------------------------------------------------------------------------------------------
 TABLE = 0xE100
@@ -199,6 +226,9 @@ out = ["-- generated by gen_megatest.py", "library ieee; use ieee.std_logic_1164
        "package vc20_megatest_pkg is",
        "  type megarom_t is array (0 to 8191) of std_logic_vector(7 downto 0);",
        "  constant MEGA_READS : integer := %d;" % nreads,
+       "  constant CART_TYPE : integer := %d;" % CART_TYPE,
+       "  constant CART_MAP : integer := %d;" % CART_MAP,
+       "  constant RAM_EXT : integer := %d;" % RAM_EXT,
        "  constant MEGA_STEPS : integer := %d;" % len(steps),
        "  function img_byte(o : natural) return std_logic_vector;",
        "  constant MEGA_KERNAL : megarom_t := ("]
