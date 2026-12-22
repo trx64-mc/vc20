@@ -170,7 +170,7 @@ architecture rtl of vc20_core is
   signal p2h, p2h_q, cyc_r      : std_logic := '0';
   -- T350: the cartridge slot
   signal cart_ctrl, cart_type, cart_map, cc_s1, cc_s2, ct_s1, ct_s2, cm_s1, cm_s2 : std_logic_vector(7 downto 0) := (others => '0');
-  signal clr_d, pwr_clr, mc_soft, cart_hold, cart_act, en8_raw : std_logic := '0';
+  signal clr_d, pwr_clr, mc_soft, cart_hold, cart_act, cart_ram3k, en8_raw : std_logic := '0';
   signal x_addr                 : std_logic_vector(15 downto 0);
   signal x_data                 : std_logic_vector(7 downto 0);
   signal x_cwr_n, x_cena, x_io2, x_io3, x_b123, x_b5, x_r123 : std_logic;
@@ -308,6 +308,7 @@ begin
       i_cart_ram   => k_ram,
       i_cart_ramwr => k_ramwr,
       i_cart_nv    => k_nv,
+      i_cart_ex0   => cart_ram3k,
       o_ce_pix     => ce_pix,
       o_video_r    => open,
       o_video_g    => open,
@@ -348,7 +349,7 @@ begin
               btn_rst_n => not (sys_rst or reset_req or ctrl_s2(0)), cena => x_cena,
               bus_addr => x_addr, bus_wr_n => x_cwr_n, bus_data => x_data,
               sel_io2 => x_io2, sel_io3 => x_io3, sel_blk123 => x_b123, sel_blk5 => x_b5, sel_ram123 => x_r123,
-              act => cart_act, rom => k_rom, rom_byte => k_byte, ram => k_ram, ramwr => k_ramwr, nv => k_nv,
+              ram3k => cart_ram3k, act => cart_act, rom => k_rom, rom_byte => k_byte, ram => k_ram, ramwr => k_ramwr, nv => k_nv,
               soft_reset => mc_soft, hold => cart_hold, st_miss => k_miss, st_hold => k_hold,
               ui_clk => ui_clk, ui_rst => ui_rst, c_addr => c_addr, c_cmd => c_cmd, c_en => c_en, c_rdy => c_rdy,
               c_rd_data => c_rd_data, c_rd_valid => c_rd_valid);

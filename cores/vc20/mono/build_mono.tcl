@@ -81,7 +81,7 @@ set vic ../cores/vc20/rtl
 read_vhdl -library work [list \
   $vic/src/t65/T65_Pack.vhd $vic/src/t65/T65_ALU.vhd $vic/src/t65/T65_MCode.vhd $vic/src/t65/T65.vhd \
   $vic/src/vc20_via6522.vhd $vic/src/vic20_clocks.vhd $vic/src/vic20_keyboard.vhd $vic/src/m6561.vhd \
-  $vic/trx/vc20_ram.vhd $vic/src/megacart.vhd $vic/trx/vc20_cartmem.vhd $vic/trx/vc20_cart.vhd $vic/src/vic20.vhd $vic/trx/vc20_glue.vhd $vic/trx/vc20_regs.vhd $vic/trx/vc20_pixw.vhd $vic/trx/vc20_core.vhd ]
+  $vic/trx/vc20_ram.vhd $vic/src/megacart.vhd $vic/src/behrbonz.vhd $vic/src/rabbit.vhd $vic/src/minimon.vhd $vic/src/superexpander.vhd $vic/src/mikroassembler.vhd $vic/src/writenow.vhd $vic/trx/vc20_cartmem.vhd $vic/trx/vc20_cart.vhd $vic/src/vic20.vhd $vic/trx/vc20_glue.vhd $vic/trx/vc20_regs.vhd $vic/trx/vc20_pixw.vhd $vic/trx/vc20_core.vhd ]
 read_verilog [list $bdir/layer2_mono.v ../cores/vc20/pot_port.v ../cores/c1541/drive_leds_map.v]
 
 # the A/V port: the host's scan-out of the frame buffer (mono/host/av_rgb.v, read with the host files above, in hdmi_out.v) and the foundation block it drives

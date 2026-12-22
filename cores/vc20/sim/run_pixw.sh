@@ -15,7 +15,7 @@ cd "$out"
 $G -i $opts --work=work \
   $v/src/t65/T65_Pack.vhd $v/src/t65/T65_ALU.vhd $v/src/t65/T65_MCode.vhd $v/src/t65/T65.vhd \
   $v/src/vc20_via6522.vhd $v/src/vic20_clocks.vhd $v/src/vic20_keyboard.vhd $v/src/m6561.vhd \
-  $v/trx/vc20_ram.vhd $v/src/megacart.vhd $v/trx/vc20_cartmem.vhd $v/trx/vc20_cart.vhd $v/src/vic20.vhd $v/trx/vc20_glue.vhd $v/trx/vc20_regs.vhd $v/trx/vc20_pixw.vhd $v/trx/vc20_core.vhd \
+  $v/trx/vc20_ram.vhd $v/src/megacart.vhd $v/src/behrbonz.vhd $v/src/rabbit.vhd $v/src/minimon.vhd $v/src/superexpander.vhd $v/src/mikroassembler.vhd $v/src/writenow.vhd $v/trx/vc20_cartmem.vhd $v/trx/vc20_cart.vhd $v/src/vic20.vhd $v/trx/vc20_glue.vhd $v/trx/vc20_regs.vhd $v/trx/vc20_pixw.vhd $v/trx/vc20_core.vhd \
   "$out/vc20_testrom_pkg.vhd" "$here/tb_vc20_pixw.vhd" > ghdl_import.log 2>&1 || { tail -20 ghdl_import.log; exit 1; }
 $G -m $opts tb_vc20_pixw > ghdl_make.log 2>&1 || { tail -30 ghdl_make.log; exit 1; }
 rc=0

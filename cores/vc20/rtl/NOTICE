@@ -28,6 +28,9 @@ files' own headers decide, not the repository licence.
   src/megacart.vhd     the Mega-Cart (T350): a VHDL rewrite of rtl/megacart.v of VIC20_MiSTer (https://github.com/MiSTer-devel/VIC20_MiSTer, Alastair M. Robinson
                        2021, modified for MiSTer by Alexey Melnikov 2022, GNU GPL v2 or later), where it differs behaving as VICE's src/vic20/cart/megacart.c
                        (Daniel Kahlin, GPL v2 or later) does: the notice is in the file's head.
+  src/behrbonz.vhd, rabbit.vhd, minimon.vhd, superexpander.vhd, mikroassembler.vhd, writenow.vhd
+                       the cartridge types of T350: written for this project from the behaviour of VICE's src/vic20/cart/behrbonz.c, rabbit.c, minimon.c,
+                       superexpander.c, mikroassembler.c, writenow.c (GPL v2 or later); no code of them is used.
   src/vic20_keyboard.vhd  key matrix glue (no header; MiSTeryNano / Till Harbaum lineage), unchanged.
   src/t65/*            T65 6502 core (Daniel Wallner, 2002-2015; T65(b) fixes by FPGAARCADE, WoS,
                        SzGy), BSD-style header, unchanged.

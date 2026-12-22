@@ -96,7 +96,8 @@ entity VIC20 is
 		i_cart_rom   : in  std_logic := '0'; -- T350: this access reads the cartridge image: i_extmem_data answers
 		i_cart_ram   : in  std_logic := '0'; -- T350: the cartridge's RAM (the blocks at $2000 / $4000 / $6000 / $A000) answers and takes this access
 		i_cart_ramwr : in  std_logic := '0'; -- T350: and it is writable
-		i_cart_nv    : in  std_logic := '0'; -- T350: the battery memory ($0400-$0FFF, $9800-$9FFF) answers and takes this access
+		i_cart_ex0   : in  std_logic := '0'; -- T350: the cartridge has RAM at $0400-$0FFF (Super Expander, Mikro Assembler): the 3 KB array answers whatever the memory expansion says
+ i_cart_nv    : in  std_logic := '0'; -- T350: the battery memory ($0400-$0FFF, $9800-$9FFF) answers and takes this access
 		--
 		o_ce_pix     : out std_logic;
 		o_video_r    : out std_logic_vector(3 downto 0);
@@ -725,8 +726,8 @@ port map (
   -- at $A000(8k) according to I_CART_EN
   -- T350: with a cartridge in the slot (i_extmem_en) its image answers the reads it says (i_cart_rom); its RAM and battery memory are the arrays below
   extmem        <= i_cart_rom;
-  ram_ext_e     <= "11111" when i_extmem_en = '1' else I_RAM_EXT;
-  ram_ro_e(0)   <= not i_cart_nv when i_extmem_en = '1' else i_ram_ext_ro(0);
+  ram_ext_e     <= "11111" when i_extmem_en = '1' else I_RAM_EXT(4 downto 1) & (I_RAM_EXT(0) or i_cart_ex0);
+  ram_ro_e(0)   <= not i_cart_nv when i_extmem_en = '1' else '0' when i_cart_ex0 = '1' else i_ram_ext_ro(0);
   ram_ro_e(1)   <= not (i_cart_ram and i_cart_ramwr) when i_extmem_en = '1' else i_ram_ext_ro(1);
   ram_ro_e(2)   <= not (i_cart_ram and i_cart_ramwr) when i_extmem_en = '1' else i_ram_ext_ro(2);
   ram_ro_e(3)   <= not (i_cart_ram and i_cart_ramwr) when i_extmem_en = '1' else i_ram_ext_ro(3);
