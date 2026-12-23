@@ -4,7 +4,7 @@ The Commodore VIC-20 (VC-20) for TRX64U MultiCore on the C64 Ultimate and the Ul
 
 | Core | Folder | Version |
 |---|---|---|
-| VIC-20 | `cores/vc20/` | 0.6.0 |
+| VIC-20 | `cores/vc20/` | 0.8.0 |
 
 Each core is a large core: its own bitstream, its own `.cor`, its own app. State in the registry: maintained.
 
@@ -42,7 +42,8 @@ again. **Eject** in the slot's list takes it out, power cycles the machine and g
   reset, an eject, a restart and leaving the core. A write goes through a journal, `<image name>.fjn` in the core's `saves` folder, that is written and read back before the image is touched, so a cut of the power
   leaves the image as it was or with all the changes, never half. The next insert of the file puts a journal that belongs to it into the image; the journal of another file of the same name is removed
   and the file is not touched. A write takes as much space on the card as the changes need again (a full 8 MB image: 8.4 MB for a moment) and, at 0.4 MB/s, about 41 seconds for a full 8 MB, during which the
-  menu keeps working. A card without room for the journal gives a message and leaves the image as it was. **Insert cartridge read only** (or a read only file or card) writes nothing: the machine can
+  menu keeps working. An 8 MB UltiMem or a 4 MB Vic Flash Plugin is read whole at the insert (every 4 KB piece is checked once, so that only changed pieces are written later) and takes 9 MB or 4 MB + 32 KB
+  of the DDR2 window (flash and RAM). A card without room for the journal gives a message and leaves the image as it was. **Insert cartridge read only** (or a read only file or card) writes nothing: the machine can
   still program its flash, until the eject, and the menu says so once.
 - A file of another size, a broken `.crt`, a cartridge of another machine: the menu says what is wrong and nothing changes.
 

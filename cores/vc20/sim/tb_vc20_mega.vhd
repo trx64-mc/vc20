@@ -53,6 +53,8 @@ architecture sim of tb_vc20_mega is
   signal ddr_maxlat : integer := 0;
   signal chk_req, chk_done : std_logic := '0';
   signal chk_bad    : integer := 0;
+  signal ram_req, ram_done : std_logic := '0';
+  signal ram_bad    : integer := 0;
 begin
   sys_clk <= not sys_clk after 15.859 ns when not done;
   cpu_clk <= not cpu_clk after 5 ns when not done;
@@ -100,7 +102,7 @@ begin
     variable rd_busy : boolean := false;
     variable cnt, waited, base, rel, v, bad : integer := 0;
     variable line : std_logic_vector(127 downto 0);
-    variable seen_chk : std_logic := '0';
+    variable seen_chk, seen_ram : std_logic := '0';
     variable inwin : boolean;
   begin
     if rising_edge(ui_clk) then
@@ -163,6 +165,14 @@ begin
         stall := to_integer(lf(12 downto 8)); ok_s <= '0';
       else
         ok_s <= lf(2) or lf(5) or lf(9);
+      end if;
+      -- the RAM of the cartridge is all zero (the clear of a power cycle is done)
+      if ram_req /= seen_ram then
+        seen_ram := ram_req; bad := 0;
+        for o in RAM_BASE to RAM_BASE + RAM_SIZE - 1 loop
+          if mem(o) /= 0 then bad := bad + 1; end if;
+        end loop;
+        ram_bad <= bad; ram_done <= ram_req;
       end if;
       -- the check of the whole content against the model's runs
       if chk_req /= seen_chk then
@@ -234,6 +244,28 @@ begin
         report "FAIL: the dirty map does not answer" severity error; fails := fails + 1;
       end if;
       r := (q mod 2) = 1;
+    end procedure;
+    -- a flash cartridge that is put in or power cycled: the busy flag (b3) is set while its RAM is cleared and does not come back after it has dropped, and when it drops the RAM is zero
+    procedure clear_check is
+      variable q, n : integer := 0;
+    begin
+      if CART_TYPE >= 3 and CART_TYPE <= 5 then
+        cwread(16#0DA#, q);
+        if (q / 8) mod 2 = 0 then report "FAIL: the busy flag is clear right after a power cycle (the RAM clear runs)" severity error; fails := fails + 1; end if;
+        loop
+          cwread(16#0DA#, q);
+          exit when (q / 8) mod 2 = 0 or n > 40000;
+          n := n + 1; wait for 5 us;
+        end loop;
+        if n > 40000 then report "FAIL: the busy flag stays set after a power cycle" severity error; fails := fails + 1; end if;
+        ram_req <= not ram_req; wait until ram_done = ram_req;
+        if ram_bad /= 0 then report "FAIL: " & integer'image(ram_bad) & " bytes of the cartridge RAM are not zero when the busy flag drops after a power cycle" severity error; fails := fails + 1; end if;
+        wait for 20 us;
+        cwread(16#0DA#, q);
+        if (q / 8) mod 2 /= 0 then report "FAIL: the busy flag is set again after the RAM clear" severity error; fails := fails + 1; end if;
+        ram_req <= not ram_req; wait until ram_done = ram_req;
+        if ram_bad /= 0 then report "FAIL: the cartridge RAM changed after the busy flag dropped (" & integer'image(ram_bad) & " bytes)" severity error; fails := fails + 1; end if;
+      end if;
     end procedure;
     variable seen : boolean_vector(0 to 2047) := (others => false);
     variable watching : boolean := false;
@@ -318,6 +350,7 @@ begin
     wait for 1 us;
     cwwrite(16#0D0#, 1);
     wait for 2 us;
+    clear_check;
     reset_req <= '0';
     for poll in 0 to 400000 loop
       if watching then sweep; else wait for 50 us; end if;
@@ -332,7 +365,7 @@ begin
         if RAM_SIZE = 0 then
           clear_range(16#2000#, 16#7FFF#); clear_range(16#A000#, 16#BFFF#); clear_range(16#0400#, 16#0FFF#); clear_range(16#9800#, 16#9FFF#);
         end if;
-        wait for 2 us; reset_req <= '0'; wait for 600 us;
+        wait for 2 us; clear_check; reset_req <= '0'; wait for 600 us;
         q := 0; dmaread(16#02FC#, v);
         while v /= x"00" and q < 4000 loop wait for 50 us; dmaread(16#02FC#, v); q := q + 1; end loop;     -- the RAM is cleared (the machine is held for it) and the program has started again
       elsif v = x"02" then

@@ -423,7 +423,7 @@ def build():
     A.label('dl2'); A.e(0xA5, 0xFD); A.br(0xD0, 'dl3'); A.e(0xC6, 0xFE); A.label('dl3'); A.e(0xC6, 0xFD); A.jmp('dly')
     A.label('setm'); A.e(0xA5, 0xF9, 0x85, 0xF6); A.jmp('loop')
     A.label('burst'); A.e(0x6C, 0xFD, 0x00)                            # JMP ($00FD)
-    A.label('op'); A.e(0xA5, 0xF9, 0x09, 0x10, 0x8D, 0xFC, 0x02)
+    A.label('op'); A.e(0xA5, 0xF9, 0x18, 0x69, 0x10, 0x8D, 0xFC, 0x02)               # LDA $F9, CLC, ADC #$10 (not ORA: an op of 16 or more would name an op below 16)
     A.label('ow'); A.e(0xAD, 0xFC, 0x02); A.br(0xD0, 'ow'); A.jmp('loop')
     A.label('done'); A.e(0xA9, 0x02, 0x8D, 0xFC, 0x02)
     A.label('spin'); A.jmp('spin')
@@ -433,6 +433,7 @@ def build():
     A.resolve()
     tab = bytearray()
     for k, a, v in steps:
+        assert k != 9 or v < 0xF0 - 0x10, 'too many ops'
         if k == 8: a = a.addr
         tab += bytes([k, a & 0xFF, a >> 8, v])
     tab += bytes([0, 0, 0, 0])

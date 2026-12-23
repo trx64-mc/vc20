@@ -1,7 +1,7 @@
 # The core's descriptor. Moved from TRX64U-MultiCore (PROVENANCE.md). The gateware's build variant is in build.tcl, not here.
 id           = "vc20"
 name         = "VIC-20"
-version      = "0.7.0"
+version      = "0.8.0"
 experimental = false
 layer2_extra = ["IEC_RESET_O"]
 icon         = "logo/icon.rgb565"

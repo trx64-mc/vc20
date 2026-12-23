@@ -259,8 +259,8 @@ size = 0x01
     bits = 4
 
 # 0D0-0D7: the cartridge slot (T350, cores/vc20/rtl/src/megacart.vhd, trx/vc20_cart.vhd, trx/vc20_cartmem.vhd). cart_ctrl b0 = a cartridge is in the slot (the machine's memory expansion is then
-# ignored and left as set), b1 = a rising edge is a power cycle of the cartridge (its registers, its battery memory switch and the image cache). cart_type is VICE's .crt number (1 = Mega-Cart); a type that
-# is not built is an empty slot; type 0 (VICE's generic cartridge) shows the 8 KB blocks of the image that cart_map (b0 $2000, b1 $4000, b2 $6000, b3 $A000) names and leaves the memory expansion. The image is in the DDR2 window at +0 (0x01000000), the cartridge RAM and battery memory are the machine's arrays at $0400, $2000-$7FFF, $9800 and $A000 (RAM window).
+# ignored and left as set), b1 = a rising edge is a power cycle of the cartridge (its registers, its battery memory switch and the image cache). cart_type is VICE's .crt number (0 plain, 1 Mega-Cart, 2 Behr Bonz, 3 Vic Flash Plugin, 4 UltiMem, 5 Final Expansion 3, 6 to 10 Rabbit Tape, Super Expander, Mikro Assembler, Write Now, Minimon); a number that
+# is not one of these is an empty slot; type 0 (VICE's generic cartridge) shows the 8 KB blocks of the image that cart_map (b0 $2000, b1 $4000, b2 $6000, b3 $A000) names and leaves the memory expansion. The image is in the DDR2 window at +0 (0x01000000); the RAM and battery memory of the Mega-Cart are the machine's arrays at $0400, $2000-$7FFF, $9800 and $A000 (RAM window), the RAM of the flash cartridges (3, 4, 5) is in the DDR2 window behind their flash (Final Expansion 3 at +512 KB, Vic Flash Plugin at +4 MB, UltiMem at +8 MB, also with cart_map b0 and 512 KB of flash).
 [[block]]
 name = "cart"
 module = "vc20_regs"
