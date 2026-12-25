@@ -170,7 +170,7 @@ jobs:
     if: ${{ !cancelled() && needs.prerelease.result == 'success' && needs.matrix.outputs.registry == 'true' && needs.registry_config.outputs.publish == 'true' }}
     permissions:
       contents: read
-    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@2a65fdb24316138cc145cf82806926863e7ccc28
+    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@ebb2dbb82e13021f5916558e9b7b43675f035d21
     with:
       release: ${{ needs.prerelease.outputs.tags }}
       release-repository: ${{ needs.registry_config.outputs.release_repository }}
@@ -192,7 +192,7 @@ jobs:
     if: ${{ !cancelled() && needs.matrix.result == 'success' && needs.matrix.outputs.publish == 'true' && github.ref_type == 'branch' }}
     permissions:
       contents: read
-    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@2a65fdb24316138cc145cf82806926863e7ccc28
+    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@ebb2dbb82e13021f5916558e9b7b43675f035d21
     with:
       cor-artifact: deliver-*
 

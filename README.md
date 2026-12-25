@@ -4,7 +4,7 @@ The Commodore VIC-20 (VC-20) for TRX64U MultiCore on the C64 Ultimate and the Ul
 
 | Core | Folder | Version |
 |---|---|---|
-| VIC-20 | `cores/vc20/` | 0.8.0 |
+| VIC-20 | `cores/vc20/` | 0.9.0 |
 
 Each core is a large core: its own bitstream, its own `.cor`, its own app. State in the registry: maintained.
 
