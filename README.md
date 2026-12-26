@@ -58,7 +58,7 @@ Install from the host menu (F5 Download) once the core is in the [registry](http
 
 ## Issues and changes
 
-Report problems with this core in this repository's issues. [CONTRIBUTING.md](CONTRIBUTING.md).
+Report problems with this core in the [issues of TRX64U MultiCore](https://github.com/Jondalar/TRX64U-MultiCore/issues), not in this repository. [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
