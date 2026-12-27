@@ -69,7 +69,7 @@ bool cart_mega_fits(uint64_t size);
 
 // ---- the slot's operations, states, hooks and mount slots (vc20.cc puts them in its descriptor) -----------------------------------------------------------
 void vc20_cart_register(OpRegistry &r);        // vc20.cart_load, vc20.cart_place, vc20.cart_eject, machine.after_roms, the states vc20.cartridge and vc20.cart_places
-int vc20_cart_cold_start(CoreCtx *c, char *msg, int msglen);                  // "Restart core": the cartridge is power cycled
+int vc20_cart_cold_start(CoreCtx *c, char *msg, int msglen);                  // "Restart Core": the cartridge is power cycled
 int vc20_media_flush(CoreCtx *c, char *msg, int msglen);                      // the drive's write-back and the battery memory's save
 bool vc20_media_pending(CoreCtx *c);
 void vc20_cart_poll(CoreCtx *c);                                              // the service: the battery memory against its file every five seconds

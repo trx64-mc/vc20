@@ -6,6 +6,7 @@
 #include <map>
 #include <execinfo.h>
 #include <signal.h>
+#include <unistd.h>
 static void on_segv(int) { void *b[40]; int n = backtrace(b, 40); backtrace_symbols_fd(b, n, 2); _exit(139); }
 
 typedef std::map<std::string, Bytes> FileMap;

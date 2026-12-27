@@ -706,7 +706,7 @@ int main()
         r.io.delay_ms(5100);
         CHECK_EQ(ops_call(&r.c, "vc20.service", 0, 0, &res), OPE_OK);
         CHECK_EQ(r.fs.save_sizes.size(), saves + 2);
-        // "Restart core" clears the RAM window: the battery memory is in its file before and in the machine after; the cartridge's own RAM is cleared; the cartridge is power cycled
+        // "Restart Core" clears the RAM window: the battery memory is in its file before and in the machine after; the cartridge's own RAM is cleared; the cartridge is power cycled
         r.io.ram[0x0400] = 0x77;
         r.io.log.clear();
         char msg[240];

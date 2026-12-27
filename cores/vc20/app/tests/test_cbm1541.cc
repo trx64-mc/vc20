@@ -1806,7 +1806,7 @@ int main()
         CHECK_STR(dr[4].hit.dir, "/usb1/roms");
     }
 
-    // F8 Restart core: the start path again - a drive ROM that appeared after the start is put, the media stay
+    // F1 Restart Core under a host before 0.4.0 (no restart by the host here): the start path again - a drive ROM that appeared after the start is put, the media stay
     {
         Rig r;
         r.roms(false);
@@ -1820,11 +1820,11 @@ int main()
         r.io.ram[0xFFFF] = 0x66;
         r.io.events.clear();
         MenuCtl *m = r.ctl();
-        m->key(KEY_F8);
+        m->key(KEY_F1);
         for (int i = 0; i < m->rows(); i++) {
             char l[80], rt[80]; bool act;
             m->row(i, l, sizeof(l), rt, sizeof(rt), &act);
-            if (!strcmp(l, "Restart core")) {
+            if (!strcmp(l, "Restart Core")) {
                 while (m->selected() < i) m->key(KEY_DOWN);
                 break;
             }

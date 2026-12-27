@@ -1017,7 +1017,7 @@ static int op_cart_place(CoreCtx *c, const OpArgs &a, OpOut &o)
 }
 static int op_cart_eject(CoreCtx *c, const OpArgs &, OpOut &o) { return cart_eject(c, o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
 
-// "Restart core" clears the machine's RAM through the window (desc [restart]) after the ROMs are in the files' place again: this is the hook between them (boot.cc reload). What the
+// "Restart Core" under a host before 0.4.0 clears the machine's RAM through the window (desc [restart]) after the ROMs are in the files' place again: this is the hook between them (boot.cc reload). What the
 // clear took from the cartridge, the battery memory, comes back from the copy that the flush before it made equal to the file. The machine is held.
 static int op_after_roms(CoreCtx *c, const OpArgs &, OpOut &)
 {
@@ -1048,7 +1048,7 @@ void vc20_cart_register(OpRegistry &r)
 }
 
 // ---- hooks ---------------------------------------------------------------------------------------------------------------------------------------------------------
-// "Restart core" is a power-on of the machine, the cartridge in it too
+// "Restart Core" is a power-on of the machine, the cartridge in it too
 int vc20_cart_cold_start(CoreCtx *c, char *, int)
 {
     CartState *st = vc20_cart_state(c);
