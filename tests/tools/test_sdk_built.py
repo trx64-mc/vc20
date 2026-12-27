@@ -117,13 +117,14 @@ try:
 
     # S3: deliver with a fake entry and a fake package, the trial set
     cid = sorted(d for d in os.listdir(os.path.join(w, "cores")) if os.path.isfile(os.path.join(w, "cores", d, "core.toml")))[0]
-    e = os.path.join(t, "bits", cid + "-0123456789abcdef")
-    os.makedirs(e)
-    open(os.path.join(e, "DONE"), "w").write("fake\n")
-    open(os.path.join(e, cid + ".bit"), "wb").write(b"bit")
+    for n in (cid, cid + "_100t"):                 # both FPGA parts (MultiCore T53); a core for the 50T alone does not look at the second
+        e = os.path.join(t, "bits", n + "-0123456789abcdef")
+        os.makedirs(e)
+        open(os.path.join(e, "DONE"), "w").write("fake\n")
+        open(os.path.join(e, n + ".bit"), "wb").write(b"bit")
     hand = os.path.join(t, "handoff")
     os.makedirs(os.path.join(hand, "deliver-" + cid))
-    for n in (cid + ".cor", cid + ".elf"):
+    for n in (cid + ".cor", cid + "_100T.cor", cid + ".elf"):
         open(os.path.join(hand, "deliver-" + cid, n), "wb").write(b"x")
     env = dict(os.environ, CI_HANDOFF=hand, CI_BIT_CACHE=os.path.join(t, "bits"))
     r = subprocess.run(["bash", "ci/lane.sh", cid, "deliver"], cwd=w, env=env, capture_output=True, text=True)

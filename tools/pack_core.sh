@@ -13,6 +13,8 @@
 # Record 8, the files the core writes into its folder on the stick (tools/trx64cfg.py checks the keys, one of the two): core.toml install_dir,
 # a committed folder of cores/<id>/, goes to cor_pack.py --files as it is; install_stage, a script of cores/<id>/, runs from the repository's
 # root as `python3 -I cores/<id>/<script> <id> build/<id>/files` into an empty folder, which goes to --files. Neither key: no --files.
+# The part comes from the bitstream (its IDCODE): one of the XC7A100T (MultiCore T53) gives a .cor for that part, by default build/<id>/<id>_100T.cor, through
+# tools/cor_part.py; the app, the menu record and the files are the same for both parts.
 # Needs riscv32-unknown-elf-g++ on the PATH (the build image ghcr.io/jondalar/trx64u-build, ci/images.env); without it the script runs itself
 # in that image with docker.
 set -euo pipefail
@@ -73,7 +75,9 @@ cp "$B/app/app.elf" "$B/$id.elf"
 echo "pack_core: app $(wc -c < "$B/app/app.bin" | tr -d ' ') bytes (SDK $(sed -n 's/^sdk //p' "$S/VERSION"), commit $(sed -n 's/^commit //p' "$S/VERSION"))"
 [ "$apponly" = 0 ] || exit 0
 [ -s "$bit" ] || { echo "pack_core: no bitstream (--bit)" >&2; exit 1; }
-out="${out:-$B/$id.cor}"; mkdir -p "$(dirname "$out")"
+corpack=("$S/tools/cor_pack.py") cor="$id.cor"
+[ "$(python3 -I "$ROOT/tools/trx64cfg.py" part-of "$bit")" != t100 ] || { corpack=("$ROOT/tools/cor_part.py" "$S/tools/cor_pack.py"); cor="${id}_100T.cor"; }
+out="${out:-$B/$cor}"; mkdir -p "$(dirname "$out")"
 ver="${ver:-$(cfg version)}"
 bitc="${bitc:-$(git -C "$ROOT" rev-parse --short=8 HEAD)}"
 icon=(); [ -z "$(cfg icon)" ] || icon=(--icon "$ROOT/cores/$id/$(cfg icon)")
@@ -87,9 +91,9 @@ elif [ -n "$istage" ]; then
   [ -n "$(find "$B/files" -type f | head -1)" ] || { echo "pack_core: install_stage cores/$id/$istage wrote no file into build/$id/files" >&2; exit 1; }
   files=(--files "$B/files")
 fi
-python3 -I "$S/tools/cor_pack.py" pack-large -o "$out" --id "$id" --name "$(cfg name)" --version "$ver" --bit "$bit" --app "$B/app/app.bin" \
+python3 -I "${corpack[@]}" pack-large -o "$out" --id "$id" --name "$(cfg name)" --version "$ver" --bit "$bit" --app "$B/app/app.bin" \
   --heap 0 --sizes "$A/sdk.toml" --desc "$A/desc.toml" "${icon[@]}" "${short[@]}" ${files[@]+"${files[@]}"} --bit-commit "$bitc" \
   --app-commit "$(git -C "$ROOT" rev-parse --short=8 HEAD)"
-python3 -I "$S/tools/cor_pack.py" check "$out" > /dev/null
+python3 -I "${corpack[@]}" check "$out" > /dev/null
 sum="$(sha256sum "$out" 2>/dev/null || shasum -a 256 "$out")"
-echo "$id.cor: $out, $(wc -c < "$out" | tr -d ' ') bytes, sha256 ${sum%% *}, checked"
+echo "$cor: $out, $(wc -c < "$out" | tr -d ' ') bytes, sha256 ${sum%% *}, checked"

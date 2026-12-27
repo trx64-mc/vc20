@@ -4,23 +4,25 @@
 # build job runs it in the commit's checkout, inside the Vivado image itself (no docker; ci/lane.sh <id> vivado is the docker form for the local runner and
 # the rented server), under the builder's heavy lock:
 #
-#   ci/builder_bits.sh <core id>      -> $CI_BIT_CACHE/<entry>/: <id>.bit, the reports, vivado.log.gz, wns.txt, key (ci/bits.py stage); DONE last
+#   ci/builder_bits.sh <bitstream>    -> $CI_BIT_CACHE/<entry>/: <id>.bit, the reports, vivado.log.gz, wns.txt, key (ci/bits.py stage); DONE last
+# <bitstream> is the name of the work order's lane bits:<bitstream>: a core id, or <core id>_100t for its XC7A100T bitstream (MultiCore T53).
 #
 # env: CI_BIT_CACHE (required); CI_ENTRY (the entry the builder computed; without it ci/keys.py computes it, which needs the code-hash libraries);
 # TRX_CACHE (the Vivado cache, tools/build_core.sh). A negative WNS fails it (tools/build_core.sh) and leaves no DONE: the builder publishes nothing.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$here/.." && pwd)"
-id="${1:?usage: ci/builder_bits.sh <core id>}"
+id="${1:?usage: ci/builder_bits.sh <core id>|<core id>_100t}"
+core="${id%_100t}"
 die() { echo "builder_bits: $id: $*" >&2; exit 1; }
-[[ "$id" =~ ^[a-z][a-z0-9_]{1,23}$ ]] && [ -f "$ROOT/cores/$id/core.toml" ] || die "no core cores/$id"
+[[ "$core" =~ ^[a-z][a-z0-9_]{1,23}$ ]] && [ -f "$ROOT/cores/$core/core.toml" ] || die "no core cores/$core"
 cache="${CI_BIT_CACHE:?CI_BIT_CACHE}"
 entry="${CI_ENTRY:-}"
 [ -n "$entry" ] || entry="$(python3 -I "$here/keys.py" "$id")" || die "no key (ci/keys.py needs the code-hash libraries)"
 [[ "$entry" =~ ^$id-[0-9a-f]{16}$ ]] || die "the entry '$entry' is not one of $id"
 [ ! -f "$cache/$entry/DONE" ] || { echo "builder_bits: $entry is in $cache already"; exit 0; }
 echo "=== $id: $entry"
-"$ROOT/tools/build_core.sh" "$id" || die "tools/build_core.sh failed (build/$id/out/vivado.log)"
+if [ "$id" = "$core" ]; then "$ROOT/tools/build_core.sh" "$id"; else python3 -I "$ROOT/tools/build_part.py" "$id"; fi || die "the build failed (build/$id/out/vivado.log)"
 mkdir -p "$cache"
 tmp="$(mktemp -d "$cache/.stage-$id.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT

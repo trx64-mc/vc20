@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 name: Pipeline
 
 # The pipeline of this repository (T279.1 D4: the Kawari core's form, thin). Its work is the matrix (matrix.yml). A push to a branch of
@@ -128,7 +129,7 @@ jobs:
 
   # T239.4.5 D13: the registry's reusable workflow turns the pre-release's .cor into registry entries and pull requests; the code lives in the
   # registry, this repository only calls it (docs/upstream/registry.md). It runs for a tag v<x.y.z> when trx64.toml [registry] publish = true
-  # (set by tools/register.py). The first job reads trx64.toml, the second calls the workflow.
+  # (set by `trx64mc-cli setup-publish`). The first job reads trx64.toml, the second calls the workflow.
   registry_config:
     name: Registry settings (trx64.toml)
     if: ${{ github.ref_type == 'tag' }}
@@ -170,7 +171,7 @@ jobs:
     if: ${{ !cancelled() && needs.prerelease.result == 'success' && needs.matrix.outputs.registry == 'true' && needs.registry_config.outputs.publish == 'true' }}
     permissions:
       contents: read
-    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@ebb2dbb82e13021f5916558e9b7b43675f035d21
+    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@7f5718379e6a396ea02e1c0575c48f5a33a84e06
     with:
       release: ${{ needs.prerelease.outputs.tags }}
       release-repository: ${{ needs.registry_config.outputs.release_repository }}
@@ -192,7 +193,7 @@ jobs:
     if: ${{ !cancelled() && needs.matrix.result == 'success' && needs.matrix.outputs.publish == 'true' && github.ref_type == 'branch' }}
     permissions:
       contents: read
-    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@ebb2dbb82e13021f5916558e9b7b43675f035d21
+    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@7f5718379e6a396ea02e1c0575c48f5a33a84e06
     with:
       cor-artifact: deliver-*
 

@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The fork's own pre-releases (T279.1 D9, P-7; the form of MultiCore's hand-over contract §1-2).
 
-    python3 ci/release.py prerelease DIR...     one pre-release per deliver-<id> folder (ci/lane.sh deliver): <id>.cor, manifest.json and SHA256SUMS;
+    python3 ci/release.py prerelease DIR...     one pre-release per deliver-<id> folder (ci/lane.sh deliver): <id>.cor, <id>_100T.cor when
+                                                the core is built for the XC7A100T too (deliver.json bitstream_100t, MultiCore T53), manifest.json and SHA256SUMS;
                                                 prints tag=<tag> lines. A DIR that holds deliver.json is one such folder, else each of its
                                                 subfolders that holds one is (core_dirs); none at all is an error
     python3 ci/release.py cleanup               deletes the pre-releases <prefix><id>-<sha8> of each core but the newest
@@ -71,9 +72,15 @@ def prerelease(dirs):
             cor = os.path.join(td, cid + ".cor")
             shutil.copy(os.path.join(d, cid + ".cor"), cor)
             files = {cid + ".cor": cor}
+            b100 = dj.get("bitstream_100t")
+            if b100:
+                files[cid + "_100T.cor"] = os.path.join(td, cid + "_100T.cor")
+                shutil.copy(os.path.join(d, cid + "_100T.cor"), files[cid + "_100T.cor"])
             man = {"version": version, "core": cid, "name": dj["name"], "commit": sha, "ref": ref,
                    "source": src, "tag": tag, "bitstream": dj["bitstream"], "sdk": dj["sdk"],
                    "files": {n: {"sha256": ghrel.sha256_file(p), "size": os.path.getsize(p)} for n, p in sorted(files.items())}}
+            if b100:
+                man["bitstream_100t"] = b100
             tmpl = cid != "example" and trx64cfg.template_unchanged(cid)
             if tmpl:
                 man["template"] = True
@@ -84,9 +91,13 @@ def prerelease(dirs):
             files["manifest.json"] = mp
             body = ("Unchanged example: `%s` is core-example's example core under a new name (core.toml `template`); it shows the example's "
                     "test picture.\n\n" % cid if tmpl else "") + \
-                   ("%s of core `%s` (%s %s) from commit `%s` of %s, made by its pipeline: %s.cor, manifest.json, "
+                   ("%s of core `%s` (%s %s) from commit `%s` of %s, made by its pipeline: %s, manifest.json, "
                     "SHA256SUMS. Bitstream entry `%s`, SDK %s." % (
-                        "Release" if tv else "Pre-release", cid, dj["name"], version, sha[:8], src, cid, dj["bitstream"]["entry"], dj["sdk"].get("sdk_release", "?")))
+                        "Release" if tv else "Pre-release", cid, dj["name"], version, sha[:8], src, ", ".join(sorted(n for n in files if n.endswith(".cor"))),
+                        dj["bitstream"]["entry"] + ("` and `" + b100["entry"] if b100 else ""), dj["sdk"].get("sdk_release", "?")))
+            if b100:
+                body += ("\n\n`%s.cor` is for the XC7A50T, `%s_100T.cor` for the XC7A100T: the same core, one commit, one version. F8 System of host 0.4.0 shows the board's "
+                         "FPGA. On the card the file is always `%s.cor`." % (cid, cid, cid))
             try:
                 # a tag v<x.y.z> is a full release: the registry takes full releases only (MultiCore T239.4.5 D15); every other build is a pre-release
                 api.publish(tag, sha, files, body, prerelease=not tv)

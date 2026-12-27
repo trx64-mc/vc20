@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 name: Matrix
 run-name: "matrix @${{ github.event.pull_request.head.sha || github.sha }}"
 
@@ -45,6 +46,7 @@ jobs:
       vivado_host: ${{ steps.d.outputs.vivado_host }}
       vivado_label: ${{ steps.d.outputs.vivado_label }}
       vivado_timeout: ${{ steps.d.outputs.vivado_timeout }}
+      hz_timeout: ${{ steps.d.outputs.hz_timeout }}
       trusted: ${{ steps.d.outputs.trusted }}
       work_order: ${{ steps.d.outputs.work_order }}
       publish: ${{ steps.d.outputs.publish }}
@@ -298,7 +300,7 @@ jobs:
     needs: [dispatch, hz_start]
     if: ${{ !cancelled() && needs.hz_start.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: ['${{ needs.hz_start.outputs.label }}']
-    timeout-minutes: ${{ fromJSON(needs.dispatch.outputs.vivado_timeout) }}
+    timeout-minutes: ${{ fromJSON(needs.dispatch.outputs.hz_timeout) }}
     env:
       ENTRIES: ${{ needs.dispatch.outputs.entries }}
       MISSING: ${{ needs.dispatch.outputs.missing }}
@@ -311,7 +313,10 @@ jobs:
         run: |
           read -ra ids <<< "$(python3 -I -c 'import json, os; print(" ".join(json.loads(os.environ["MISSING"])))')"
           ci/ephemeral/vivado_build.sh "$RUNNER_TEMP/vivado" "${ids[@]}"
+      # also when one build failed, and when the job ran into its timeout (that cancels it, and !cancelled() would skip this step): the 50T bitstream that was
+      # finished before the 100T one ran out of time is published and not built again. always() steps run for a few minutes after a timeout.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        if: ${{ always() }}
         with:
           name: vivado-ephemeral
           path: ${{ runner.temp }}/vivado
@@ -351,6 +356,7 @@ jobs:
     steps:
       - run: echo "the builder published the entries of $MISSING"
 
+  # Also after a red Vivado job: a failed 100T build does not throw a good 50T bitstream away (the core's lane is red at its fetch step, which names the missing one).
   # The entries Vivado built become the releases <prefix>bit-<entry> (ci/bits.py publish: each one this tree's key, its bitstream there,
   # timing met); every later run fetches them by key.
   bits_publish:
@@ -358,7 +364,7 @@ jobs:
     needs: [dispatch, vivado_local, hz_vivado]
     if: >-
       ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.missing != '[]'
-      && (needs.vivado_local.result == 'success' || needs.hz_vivado.result == 'success') }}
+      && (contains(fromJSON('["success", "failure"]'), needs.vivado_local.result) || contains(fromJSON('["success", "failure", "cancelled"]'), needs.hz_vivado.result)) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -381,7 +387,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           BUILDS_TOKEN: ${{ secrets.BUILDS_TOKEN }}
-        run: python3 -I ci/bits.py publish --dir "$RUNNER_TEMP/vivado" --sha "$GITHUB_SHA"
+        run: python3 -I ci/bits.py publish --dir "$RUNNER_TEMP/vivado" --sha "$GITHUB_SHA" --allow-empty
 
   # A core's lane: 3 the entry by key, 6 the app and 11 the .cor (tools/pack_core.sh: the pinned SDK, the core's TOML A and B, its
   # library), 13 deliver (the artifact deliver-<id>)
@@ -423,7 +429,8 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
         with:
           path: ${{ runner.temp }}/bit
-          key: bit-${{ fromJSON(needs.dispatch.outputs.entries)[matrix.core] }}
+          # a core for both FPGA parts has a second entry (MultiCore T53); without one the expression is empty
+          key: bit-${{ fromJSON(needs.dispatch.outputs.entries)[matrix.core] }}${{ fromJSON(needs.dispatch.outputs.entries)[format('{0}_100t', matrix.core)] }}
       - name: 6 The app links (needs no bitstream)
         run: ci/lane.sh "$CORE" app
       - name: 3 The bitstream entry by key (red with its message when no release holds the key)

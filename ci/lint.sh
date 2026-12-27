@@ -5,7 +5,7 @@
 #   tree        trx64.toml (tools/trx64cfg.py check) and the tests of the repository's own tools (tests/tools/), no @NAME@ left in the documents, the
 #               workflow rules (ci/check_workflows.py), every FROM names files that exist, the source history (trx64.sources.toml, stage.toml:
 #               tests/tools/test_sources.py), the syntax of every Python and shell file (shellcheck and actionlint too where they are installed)
-#   core:<id>   core.toml, the ports of layer2_<id> against contract/layer2_ports.txt, the stage of tools/build_core.sh, and the app against the
+#   core:<id>   core.toml, the ports of layer2_<id> against the host's port list, the stage of tools/build_core.sh, and the app against the
 #               pinned SDK: the menu record (descrec.py compile) and the TOML A and B (app_build.py build --dry-run), the library with the board's
 #               C++ flags, the app's host tests (cores/<id>/app/tests/test_*.cc; a core with app/tests/units.sh: its units and render build
 #               through the foundation's harness, tools/harness.py), the layer2 bench (cores/<id>/sim/l2/l2.sh) where verilator is installed
@@ -28,13 +28,21 @@ case "$group" in
     python3 -I tests/tools/test_trx64cfg.py || bad "tests/tools/test_trx64cfg.py"
     python3 -I tests/tools/test_build_keys.py || bad "tests/tools/test_build_keys.py"
     python3 -I tests/tools/test_install_keys.py || bad "tests/tools/test_install_keys.py"
+    step "both FPGA parts (tests/tools/test_parts.py)"
+    python3 -I tests/tools/test_parts.py || bad "tests/tools/test_parts.py"
     step "the foundation's test harness in a core's repository (made-up foundation and repository, T341)"
     python3 -I tests/tools/test_harness.py || bad "tests/tools/test_harness.py"
+    if [ -f tests/sim/pll_model.sh ]; then      # the repositories that carry unisim.v (core-example and its copies)
+      if command -v verilator > /dev/null && command -v iverilog > /dev/null; then
+        step "the PLLE2_BASE model of unisim.v"
+        bash tests/sim/pll_model.sh || bad "tests/sim/pll_model.sh"
+      else echo "(no verilator and iverilog here: the PLLE2_BASE model is not checked)"; fi
+    fi
     step "the source history and the stage maps (tests/tools/test_sources.py)"
     python3 -I tests/tools/test_sources.py || bad "tests/tools/test_sources.py"
     step "the documents carry no placeholder"
     for s in README.md BUILD.md CONTRIBUTING.md PROVENANCE.md LICENSING.md; do
-      [ -f "$s" ] || { bad "no $s"; continue; }
+      [ -f "$s" ] || continue                  # a repository made with trx64mc-cli init has README.md and what its owner writes
       ! grep -n -E '@[A-Z][A-Z0-9_]*@' "$s" || bad "$s holds a placeholder"
     done
     step "workflows"
@@ -56,8 +64,6 @@ PY
     python3 -I tests/tools/test_sdk_built.py || bad "tests/tools/test_sdk_built.py"
     step "ci/release.py finds the deliver folders of one core and of several"
     python3 -I tests/tools/test_release_dirs.py || bad "tests/tools/test_release_dirs.py"
-    step "the registration at the registry (fake GitHub)"
-    python3 -I tests/tools/test_registry_register.py || bad "tests/tools/test_registry_register.py"
     step "syntax"
     while IFS= read -r f; do python3 -m py_compile "$f" 2>&1 || bad "$f"; done < <(git ls-files '*.py')
     while IFS= read -r f; do bash -n "$f" || bad "$f"; done < <(git ls-files '*.sh')
@@ -83,6 +89,10 @@ PY
     python3 -I tools/layer2_ports.py check "$id" || bad "layer2_$id ports"
     step "the stage (tools/build_core.sh --stage-only)"
     tools/build_core.sh "$id" --stage-only || bad "stage"
+    if python3 -I tools/trx64cfg.py targets "$id" | grep -qx "${id}_100t"; then
+      step "the stage for the XC7A100T (tools/build_part.py --stage-only)"
+      python3 -I tools/build_part.py "${id}_100t" --stage-only || bad "stage of the 100T"
+    fi
     step "the app against the pinned SDK"
     if sdk_ready; then
       A="cores/$id/app" T="$HANDOFF/lint-$id"; rm -rf "$T"; mkdir -p "$T"

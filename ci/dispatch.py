@@ -7,15 +7,16 @@ cores/*/core.toml only; no lane, core or per-fork value is written in this file 
         prints key=value lines for $GITHUB_OUTPUT (JSON lists and objects on one line):
           lint_groups   ["tree", "core:<id>", ...]
           cores         the cores of trx64.toml [fork] cores
-          entries       {"<id>": "<id>-<key>"} (ci/keys.py)
-          missing       the cores whose entry no release holds (ci/bits.py)
+          entries       {"<id>": "<id>-<key>"} (ci/keys.py); a core whose core.toml `parts` names the 100T has "<id>_100t" beside it (MultiCore T53)
+          missing       the bitstreams (<id>, <id>_100t) whose entry no release holds (ci/bits.py)
           vivado_host   none | local | ephemeral | builder: trx64.toml [vivado] host, none for a pull request (no code of a pull request
                         reaches a machine of the fork's or the maintainer's builder)
-          vivado_label  [vivado] runner_label;  vivado_image  [vivado] image;  vivado_timeout  [vivado] timeout_minutes
+          vivado_label  [vivado] runner_label;  vivado_image  [vivado] image;  vivado_timeout  [vivado] timeout_minutes, the limit of one build
+          hz_timeout    the limit of the rented server's one job for all missing bitstreams: vivado_timeout, twice that (at most 340) with a 100T among them
           trusted       true for a push or dispatch whose actor is in [vivado] approvers and started the run (no approval needed); with host
                         builder for a push only (the builder's rule a; a dispatch is its rule b when main holds the commit, else rule c: the approval of `vivado`)
           work_order    true when host is builder and a key is missing: WORK_ORDER_OUT (when set) is then written, the builder's work order
-                        {"version": 1, "sha": GITHUB_SHA, "lanes": ["bits:<id>", ...], "entries": ["<id>-<key>", ...]}, one per missing core
+                        {"version": 1, "sha": GITHUB_SHA, "lanes": ["bits:<id>", ...], "entries": ["<id>-<key>", ...]}, one per missing bitstream
           publish       true for a push to a branch of [releases] publish_refs or of a tag v<x.y.z>
           registry      true when publish is, the ref is a tag v<x.y.z> and [registry] publish is on (T239.4.5)
           eph_*         the [ephemeral] values (types, locations, cap_minutes, snapshot_selector)
@@ -49,9 +50,10 @@ def main(argv):
     for c in cores:
         trx64cfg.core(c)
     v = cfg["vivado"]
-    entries = {c: keys.entry(c, image=v["image"]) for c in cores}
+    targets = [t for c in cores for t in trx64cfg.targets(c)]
+    entries = {c: keys.entry(c, image=v["image"]) for c in targets}
     found = {c: bits.where(e) for c, e in entries.items()}
-    missing = [c for c in cores if found[c][1] is None]
+    missing = [c for c in targets if found[c][1] is None]
     host, why = v["host"], "trx64.toml [vivado] host"
     if event not in ("push", "workflow_dispatch") and host != "none":
         host, why = "none", "a %s never reaches the fork's Vivado machines (trx64.toml says %s)" % (event, v["host"])
@@ -68,9 +70,11 @@ def main(argv):
     tag_v = ref_type == "tag" and re.match(r"^v\d+\.\d+\.\d+$", ref) is not None
     publish = event == "push" and (tag_v or (ref_type == "branch" and ref in cfg["releases"]["publish_refs"]))
     e = cfg["ephemeral"]
+    big = any(trx64cfg.split_target(t)[1] == "t100" for t in missing)
+    hz_timeout = max(v["timeout_minutes"], min(340, 2 * v["timeout_minutes"])) if big else v["timeout_minutes"]
     out = {
         "lint_groups": ["tree"] + ["core:" + c for c in cores], "cores": cores, "entries": entries, "missing": missing,
-        "vivado_host": host, "vivado_label": v["runner_label"], "vivado_image": v["image"], "vivado_timeout": v["timeout_minutes"],
+        "vivado_host": host, "vivado_label": v["runner_label"], "vivado_image": v["image"], "vivado_timeout": v["timeout_minutes"], "hz_timeout": hz_timeout,
         "trusted": trusted, "work_order": work_order, "publish": publish, "registry": publish and tag_v and cfg["registry"]["publish"],
         "eph_types": " ".join(e["types"]), "eph_locations": " ".join(e["locations"]), "eph_cap_minutes": e["cap_minutes"],
         "eph_snapshot_selector": e["snapshot_selector"],
@@ -82,8 +86,8 @@ def main(argv):
         rows = ["### The plan of this run", "",
                 "Vivado: **%s** (%s)%s" % (host, why, "" if not missing or host == "none" else
                                            (", no approval needed" if trusted else ", after the approval of the environment `vivado`")),
-                "", "| core | bitstream entry | where |", "|---|---|---|"]
-        for c in cores:
+                "", "| bitstream | entry | where |", "|---|---|---|"]
+        for c in targets:
             repo, rel = found[c]
             rows.append("| %s | `%s` | %s |" % (c, entries[c], "%s `%s`" % (repo, rel["tag_name"]) if rel else
                                                  ("**missing**: Vivado builds it (%s)" % host if host != "none" else "**missing** (host none: red)")))
