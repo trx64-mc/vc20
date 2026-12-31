@@ -21,6 +21,7 @@ Built with SDK 0.11.0. The LED choice, `Sync pause` and `Confirm time` are set i
 - **ROM versions**: the menu names a known dump, and the host's ROM import (F8 System > `Cores and ROMs`, key **I**) finds such a dump under any file name. No file is refused for its checksum.
 - **A folder up** in the File Browser puts the cursor on the folder you came from.
 - **Web page and scripts**: status panels show the machine and the media, the core describes its own operations, and files can be uploaded and downloaded while the core runs.
+- **Bug report** in the core's F8 writes the report now. Before, it did nothing ([#563](https://github.com/Jondalar/TRX64U-MultiCore/issues/563)).
 
 ## New in 0.10.0
 
