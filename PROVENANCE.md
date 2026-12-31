@@ -14,7 +14,7 @@
 | the SDK, the build and emulator images | not in git: `sdk.pin` and `ci/images.env` name them by digest |
 
 Files that equal a file of the foundation's kit are listed in `trx64.sources.toml` and `cores/<id>/trx64.sources.toml` with the block, the original path
-and its SHA-256 (kit-0.1.0). `trx64mc-cli outdated` compares them with newer kits.
+and its SHA-256 (kit-0.1.0; the large-core host files, `gideon-io-misc` and the SD card port `sd-slow` are from kit-0.3.0). `trx64mc-cli outdated` compares them with newer kits.
 
 ## Notices of the third-party files
 
