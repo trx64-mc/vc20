@@ -636,3 +636,62 @@ names = ["Drive A", "Cartridge"]
 [[reset_write]]
 reg = "pot.pot_pins"
 value = 0x0D
+
+# T389 D10, D11: what the web page and a terminal show of this core (record 12 of the .cor, api.md 10.2, 10.3)
+[[panel]]
+title = "MACHINE"
+rows = [
+  { label = "Memory", setting = "Memory Expansion (at next reset)" },
+  { label = "System Mode", setting = "System Mode" },
+  { label = "JiffyDOS", setting = "JiffyDOS" },
+  { label = "Picture", state = "video.line" },
+  { label = "Up", state = "machine.uptime" },
+]
+
+[[panel]]
+title = "MEDIA"
+rows = [
+  { label = "Program", state = "vc20.program" },
+  { label = "Cartridge", state = "vc20.cartridge" },
+  { label = "Drive", state = "drive.drive_a.image" },
+  { label = "SD", state = "media.sd" },
+  { label = "USB0", state = "media.usb0" },
+]
+
+[[panel]]
+title = "DRIVE"
+rows = [
+  { label = "Drive", setting = "Drive" },
+  { label = "Drive model", setting = "Drive model" },
+  { label = "Bus ID", setting = "Drive Bus ID" },
+]
+
+[[command]]
+op = "vc20.run_prg"
+title = "Run a program"
+help = "Resets the machine, loads a PRG file and starts it."
+word = "/run"
+
+[[command]]
+op = "vc20.load_prg"
+title = "Load a program"
+help = "Loads a PRG file into memory, without a reset and without a start."
+word = "/loadprg"
+
+[[command]]
+op = "vc20.cart_load"
+title = "Insert a cartridge"
+help = "Puts a cartridge file into the machine and power cycles it."
+word = "/cart"
+
+[[command]]
+op = "vc20.cart_load_ro"
+title = "Insert a cartridge read only"
+help = "As Insert a cartridge, and nothing is written back into the file."
+word = "/cartro"
+
+[[command]]
+op = "vc20.cart_eject"
+title = "Eject the cartridge"
+help = "Takes the cartridge out and power cycles the machine."
+word = "/cartout"
