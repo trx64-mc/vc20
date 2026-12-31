@@ -261,6 +261,7 @@ port (
     -- case LEDs: U64_CASELED_SELECT once the app has written it, ITU busy
     caseled_sel     : out std_logic_vector(7 downto 0);
     caseled_set     : out std_logic;
+    caseled_host    : out std_logic_vector(23 downto 0);  -- T385 D3: LED 1..3 as the host's settings choose (0x10100410..12)
     busy_any        : out std_logic;            -- USB, SD or printer busy
     busy_usb        : out std_logic;
     -- built-in speaker as the app sets it (U2PIO_SPEAKER_EN: b0 on, b4:1 volume)
@@ -387,6 +388,8 @@ architecture rtl of ultimate_sys is
     signal wifi_req     : t_io_req;
     signal wifi_resp    : t_io_resp;
     signal wifi_irq     : std_logic;
+    signal sd_mem_req   : t_mem_req_32;
+    signal sd_mem_resp  : t_mem_resp_32;
     signal usb_mem_req  : t_mem_req_32;
     signal usb_mem_resp : t_mem_resp_32;
     signal usb_req      : t_io_req;
@@ -534,6 +537,7 @@ architecture rtl of ultimate_sys is
     signal done_s       : std_logic_vector(2 downto 0) := "000";
     signal caseled_sel_i: std_logic_vector(7 downto 0) := X"00";
     signal caseled_set_i: std_logic := '0';
+    signal caseled_host_i: std_logic_vector(23 downto 0) := (others => '0');
     signal busy_usb_i   : std_logic := '0';
     signal app_keys_i   : std_logic_vector(63 downto 0) := (others => '0');
     signal app_ctl_i    : std_logic_vector(2 downto 0) := "000";   -- freeze, RESTORE, reset
@@ -585,23 +589,27 @@ begin
         dc_line        => dc_line,
         dc_line_adr    => dc_line_adr );
 
-    -- the MAC's DMA first, then the WiFi UART's, USB, the CPU; all see every
-    -- response and pick theirs by tag
+    -- the MAC's DMA first, then the WiFi UART's, USB, the SD card port's stream engine (block sd-fast: one 32-bit access at a time, at most a
+    -- word per 1.3 us at 25 MHz, so it cannot starve the CPU below it; with sd-slow the port is idle and synthesis removes it), the CPU; all see
+    -- every response and pick theirs by tag. The engine's tag 0x18 (USB takes 0x14-0x17: it matches bits 7:2 only; Ethernet 0x12 0x13, WiFi 0x1E 0x1F)
+    -- is not the CPU's (0x20, 0x21): the data cache snoops its writes
     i_mem_arb: entity work.mem_bus_arbiter_pri_32
     generic map (
         g_registered => false,
-        g_ports      => 4 )
+        g_ports      => 5 )
     port map (
         clock    => clock,
         reset    => reset,
         reqs(0)  => eth_mem_req,
         reqs(1)  => wifi_mem_req,
         reqs(2)  => usb_mem_req,
-        reqs(3)  => cpu_mem_req,
+        reqs(3)  => sd_mem_req,
+        reqs(4)  => cpu_mem_req,
         resps(0) => eth_mem_resp,
         resps(1) => wifi_mem_resp,
         resps(2) => usb_mem_resp,
-        resps(3) => cpu_mem_resp,
+        resps(3) => sd_mem_resp,
+        resps(4) => cpu_mem_resp,
         req      => mem_req,
         resp     => mem_resp );
 
@@ -801,18 +809,17 @@ begin
         speaker_vol => speaker_vol,
         buffer_en   => open );
 
-    -- ---- SD card and flash: Gideon's SPI block, as in his ultimate_logic_32 --
-    i_sd: entity work.spi_peripheral_io
-    generic map (
-        g_fixed_rate => false,
-        g_init_rate  => 500,
-        g_crc        => true )
+    -- ---- SD card and flash: the flash is Gideon's SPI block, as in his ultimate_logic_32; the SD card is sd_port, which is one of two blocks
+    -- (sd-fast: the registers at 0x00-0x0F as Gideon's and a stream engine on the memory bus; sd-slow: Gideon's block alone). A core takes one of them.
+    i_sd: entity work.sd_port
     port map (
         clock       => clock,
         reset       => reset,
+        tick_ms     => tick_1kHz,
         io_req      => sd_req,
         io_resp     => sd_resp,
-        busy        => open,
+        mem_req     => sd_mem_req,
+        mem_resp    => sd_mem_resp,
         SD_DETECTn  => sd_detectn,
         SD_WRPROTn  => '1',
         SPI_SSn     => sd_ssn,
@@ -1276,6 +1283,15 @@ begin
                 caseled_sel_i <= io_req.data;
                 caseled_set_i <= '1';
             end if;
+            if io_req.write = '1' and region = r_page and page = "010" and io_req.address(7 downto 0) = X"10" then
+                caseled_host_i(7 downto 0) <= io_req.data;
+            end if;
+            if io_req.write = '1' and region = r_page and page = "010" and io_req.address(7 downto 0) = X"11" then
+                caseled_host_i(15 downto 8) <= io_req.data;
+            end if;
+            if io_req.write = '1' and region = r_page and page = "010" and io_req.address(7 downto 0) = X"12" then
+                caseled_host_i(23 downto 16) <= io_req.data;
+            end if;
             -- ITU_USB_BUSY (ITU 0x24, the third block of its splitter)
             if io_req.write = '1' and region = r_itu and io_req.address(5 downto 0) = "100100" then
                 busy_usb_i <= io_req.data(0);
@@ -1360,6 +1376,7 @@ begin
                 app_ctl_i <= "000";
                 app_joy_i <= (others => '0');
                 caseled_set_i <= '0';
+                caseled_host_i <= (others => '0');
                 busy_usb_i <= '0';
             end if;
 
@@ -1664,6 +1681,7 @@ begin
     cart_force_tgl <= cart_force_i;
     caseled_sel   <= caseled_sel_i;
     caseled_set   <= caseled_set_i;
+    caseled_host  <= caseled_host_i;
     busy_usb      <= busy_usb_i;
     sid_base    <= sid_base_i;
     sid_mask    <= sid_mask_i;

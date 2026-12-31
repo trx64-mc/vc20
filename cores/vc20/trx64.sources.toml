@@ -33,10 +33,10 @@ mode = "100644"
 
 [[source]]
 id = "host-platform/large-core-host"
-release = "kit-0.1.0"
+release = "kit-0.3.0"
 repository = "trx64-mc/sdk-foundation"
-commit = "082106aa073d8b38099ebea94d0d2959673d7310"
-archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+commit = "1d023ea6b5ddbeea1caef5dc7848417640cc5408"
+archive_sha256 = "4d0b46a81964ec16662542052baccdb208833535a6d7381b4d705bb99bcf07f5"
 
 [[source.file]]
 from = "blocks/host-platform/large-core-host/app_i2c.v"
@@ -107,7 +107,7 @@ mode = "100644"
 [[source.file]]
 from = "blocks/host-platform/large-core-host/case_leds.v"
 to = "cores/vc20/mono/host/case_leds.v"
-sha256 = "22b0d1a93de85f2e23c0b3e5617790cb25cb42dea46575e161fecc7cbcebccba"
+sha256 = "0b0425d1bc0562eacde81e8eb9735107d1248367fc6bb1c08b8b20ba3a3e55fd"
 mode = "100644"
 
 [[source.file]]
@@ -167,7 +167,7 @@ mode = "100644"
 [[source.file]]
 from = "blocks/host-platform/large-core-host/gideon_vhdl.tcl"
 to = "cores/vc20/mono/host/gideon_vhdl.tcl"
-sha256 = "1ca451ab716e70bf6e4eb12950078b73813c9c943f1ca4734cfebf3d3ea60134"
+sha256 = "48697225a4e34d39707276ea17f96134d228fd77c526dd8ac34a8754a44f85d2"
 mode = "100644"
 
 [[source.file]]
@@ -185,7 +185,7 @@ mode = "100644"
 [[source.file]]
 from = "blocks/host-platform/large-core-host/hdmi_timing.v"
 to = "cores/vc20/mono/host/hdmi_timing.v"
-sha256 = "7bdb192f5dec5bb8cb38058025882dc7401ad9b7c56e7805ee54a7b101ed190a"
+sha256 = "302fa82c93c444c3000c228e81962f7155dd98fc8007764cfbe1db2478eb9fe6"
 mode = "100644"
 
 [[source.file]]
@@ -239,7 +239,7 @@ mode = "100644"
 [[source.file]]
 from = "blocks/host-platform/large-core-host/variants/vc20/pins.xdc"
 to = "cores/vc20/mono/host/pins.xdc"
-sha256 = "50dea283b4d479bfbbf456d071ac2016769cfe943eaabc34762cd800128ff8ad"
+sha256 = "4ae401413e104bb2d00c1d8b59d900b453ff9f7526eb9d7c62fc831fc4448ad3"
 mode = "100644"
 
 [[source.file]]
@@ -299,7 +299,7 @@ mode = "100644"
 [[source.file]]
 from = "blocks/host-platform/large-core-host/variants/vc20/top.v"
 to = "cores/vc20/mono/host/top.v"
-sha256 = "8b361fdf07cf335167ec2e1f3dd1cedfb53c7de87e46dff620edcc426cd8a5a5"
+sha256 = "411083b204eba4dd7e0e5e4f99502bcfc498e4ee26d3893c818b417560513730"
 mode = "100644"
 
 [[source.file]]
@@ -329,7 +329,7 @@ mode = "100644"
 [[source.file]]
 from = "blocks/host-platform/large-core-host/variants/vc20/ultimate_sys.vhd"
 to = "cores/vc20/mono/host/ultimate_sys.vhd"
-sha256 = "43380e56b911916565e543db44f75e22909a20b300cd8122bbf55dd8ec94d066"
+sha256 = "d3ce8cb6cde01109097c2ba6f404ab4e80df741fe89498840e2fec2795661d4e"
 mode = "100644"
 
 [[source.file]]
@@ -354,6 +354,12 @@ mode = "100644"
 from = "blocks/host-platform/large-core-host/vic_scaler.v"
 to = "cores/vc20/mono/host/vic_scaler.v"
 sha256 = "256ffaa8d4cd613d603e058316ab82eb42959f03ff75958f09a402f026e28e6e"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/host-platform/large-core-host/spdif_out.v"
+to = "cores/vc20/mono/host/spdif_out.v"
+sha256 = "7d5ccc5606918a7523be9db16a9683c6d4851e7f91ad6ae071f60463d85fb50d"
 mode = "100644"
 
 [[source]]

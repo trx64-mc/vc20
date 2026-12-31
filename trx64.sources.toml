@@ -188,10 +188,10 @@ mode = "100644"
 
 [[source]]
 id = "host-platform/gideon-io-misc"
-release = "kit-0.1.0"
+release = "kit-0.3.0"
 repository = "trx64-mc/sdk-foundation"
-commit = "082106aa073d8b38099ebea94d0d2959673d7310"
-archive_sha256 = "26c3f783da602fef5f16856bac67f8845cb503f728f284d5d81d8024e1f21096"
+commit = "1d023ea6b5ddbeea1caef5dc7848417640cc5408"
+archive_sha256 = "4d0b46a81964ec16662542052baccdb208833535a6d7381b4d705bb99bcf07f5"
 
 [[source.file]]
 from = "blocks/host-platform/gideon-io-misc/itu.vhd"
@@ -244,7 +244,7 @@ mode = "100644"
 [[source.file]]
 from = "blocks/host-platform/gideon-io-misc/slip_encoder.vhd"
 to = "vendor/gideon/fpga/io/uart_lite/vhdl_source/slip_encoder.vhd"
-sha256 = "b2bcbf0f5d6772410ec92d6e72437676ac4eea2edb5ecf639060794035ed4558"
+sha256 = "18046f7517ccbda3493424c7121caa2e9e85283cfc5a6e9c4346e25f289e7354"
 mode = "100644"
 
 [[source.file]]
@@ -1125,21 +1125,27 @@ mode = "100644"
 
 [[source]]
 id = "repo/stage"
-release = "stage-0.0.0"
+release = "stage-1.2.0"
 repository = "trx64-mc/sdk-foundation"
-commit = "4dd31ce28e40d8aa57f7cad945b35f0060382070"
-archive_sha256 = "5065b0d4137fcee8792e42dbea682943c4eb95861def48fe578fc2e1a7076ec5"
+commit = "68dae77f794a6ead3744856b98307e12728b29f4"
+archive_sha256 = "ce1497f634e5a31a18b56cac1ce9b4a9fe0318a41426478da0b82dc21d903190"
 
 [[source.file]]
-from = "blocks/repo/stage/history/330b2fcdc358/tools/build_core.sh"
+from = "blocks/repo/stage/tools/build_core.sh"
 to = "tools/build_core.sh"
 sha256 = "330b2fcdc35817e48d09981a44d116c0a8750d169e1439992486917a67f6fd85"
 mode = "100755"
 
 [[source.file]]
-from = "blocks/repo/stage/history/adf2524034a0/tools/stage_core.py"
+from = "blocks/repo/stage/tools/stage_core.py"
 to = "tools/stage_core.py"
 sha256 = "adf2524034a018a3f2c0b4162b1eb71df09583f653ff84e17a59664f8f049018"
+mode = "100644"
+
+[[source.file]]
+from = "blocks/repo/stage/tools/LICENSE-stage.txt"
+to = "tools/LICENSE-stage.txt"
+sha256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
 mode = "100644"
 
 [[source]]
