@@ -4,11 +4,18 @@ The Commodore VIC-20 (VC-20) for TRX64U MultiCore on the C64 Ultimate and the Ul
 
 | Core | Folder | Version |
 |---|---|---|
-| VIC-20 | `cores/vc20/` | 0.11.0 |
+| VIC-20 | `cores/vc20/` | 0.12.0 |
 
 Each core is a large core: its own bitstream, its own `.cor`, its own app. State in the registry: maintained.
 
 The VIC-20 with RAM expansion, cartridges, drive A as a 1541, 1571 or 1581 and the datasette port. The picture goes to HDMI and to the A/V port.
+
+## New in 0.12.0
+
+- **Apps on F6**: the core's menu has the page `Apps` as soon as an application with a page of its own is installed, for example the terminal (`terminal.u2a`). You add one in the File Browser of the host with **A** (MultiCore 0.4.1).
+- **A USB stick comes back** after a failed transfer. Before, one failed read or write gave the stick up until a restart ([#575](https://github.com/Jondalar/TRX64U-MultiCore/issues/575)).
+- **`SD` is on the screen only while an SD card is in.**
+- Built with SDK 0.13.0. The bitstreams are those of 0.11.0.
 
 ## New in 0.11.0
 
